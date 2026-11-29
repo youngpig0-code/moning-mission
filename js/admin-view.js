@@ -4,11 +4,51 @@ let adminCustomTodos = { 홍리안: [], 홍지운: [] };
 let adminTodoRewards = { 홍리안: {}, 홍지운: {} };
 let adminMealReward = 0;
 
-let photoDatesMap = {};
-let settlementMap = {};
+// 날짜별 데이터: { [dateStr]: { hasPhoto: true, rianEarned: 100, jiwoonEarned: 100 } }
+let dailyMissionSummaryMap = {};
+// 날짜별 정산 체크 상태: { [dateStr]: boolean }
+let settlementFlagsMap = {};
+// 최종 달력 표시용 맵: { [dateStr]: { isSettled: boolean, rianAcc: number, jiwoonAcc: number } }
+let calendarDisplayMap = {};
 
 let calYear = parseInt(TODAY.slice(0, 4), 10);
 let calMonth = parseInt(TODAY.slice(5, 7), 10) - 1;
+
+function recomputeCalendarSummary() {
+  calendarDisplayMap = {};
+  const dates = Object.keys(dailyMissionSummaryMap).sort();
+  if (!dates.length) return;
+
+  // 가장 늦은 정산완료 날짜를 찾아, 그 날짜와 그 이전 날짜들은 모두 정산완료로 간주
+  let latestSettledIdx = -1;
+  dates.forEach((dt, idx) => {
+    if (settlementFlagsMap[dt]) {
+      latestSettledIdx = idx;
+    }
+  });
+
+  let rianAcc = 0;
+  let jiwoonAcc = 0;
+
+  dates.forEach((dt, idx) => {
+    const info = dailyMissionSummaryMap[dt];
+    if (idx <= latestSettledIdx) {
+      calendarDisplayMap[dt] = {
+        isSettled: true,
+        rianAcc: 0,
+        jiwoonAcc: 0
+      };
+    } else {
+      rianAcc += Math.max(0, Number(info.rianEarned) || 0);
+      jiwoonAcc += Math.max(0, Number(info.jiwoonEarned) || 0);
+      calendarDisplayMap[dt] = {
+        isSettled: false,
+        rianAcc,
+        jiwoonAcc
+      };
+    }
+  });
+}
 
 function getFixedRewardByText(text) {
   const found = fixedRoutineList.find(r => r.text === text);
@@ -214,9 +254,8 @@ async function removeFixedRoutineItem(idx) {
 
 function updateSettleButtonUI(dateStr) {
   const btn = document.getElementById("settleToggleBtn");
-  const hasPhoto = !!photoDatesMap[dateStr];
-  const isSettled = !!settlementMap[dateStr];
-  if (!hasPhoto) {
+  const summary = calendarDisplayMap[dateStr];
+  if (!summary) {
     btn.className = "settle-btn unsettled";
     btn.textContent = "💰 사진 없음";
     btn.disabled = true;
@@ -224,17 +263,18 @@ function updateSettleButtonUI(dateStr) {
   } else {
     btn.disabled = false;
     btn.style.opacity = "1";
-    if (isSettled) {
+    if (summary.isSettled) {
       btn.className = "settle-btn settled";
       btn.textContent = "✅ 정산완료 (클릭해 취소)";
     } else {
       btn.className = "settle-btn unsettled";
-      btn.textContent = "💰 미정산 (정산하기)";
+      btn.textContent = "💰 정산완료 처리";
     }
   }
 }
 
 function renderPhotoCalendar() {
+  recomputeCalendarSummary();
   const selectedDate = document.getElementById("adminDate").value;
   document.getElementById("calMonthTitle").textContent = calYear + "년 " + (calMonth + 1) + "월";
   const grid = document.getElementById("photoCalendarGrid");
@@ -249,19 +289,24 @@ function renderPhotoCalendar() {
 
   for (let day = 1; day <= lastDate; day++) {
     const ds = calYear + "-" + pad2(calMonth + 1) + "-" + pad2(day);
-    const hasPhoto = !!photoDatesMap[ds];
-    const isSettled = !!settlementMap[ds];
+    const summary = calendarDisplayMap[ds];
     const isSelected = ds === selectedDate;
 
-    if (!hasPhoto) {
+    if (!summary) {
       html += "<div class='cal-cell no-photo'></div>";
-    } else {
-      const tagClass = isSettled ? "settled" : "unsettled";
-      const tagText = isSettled ? "정산완료" : "미정산";
+    } else if (summary.isSettled) {
       const selClass = isSelected ? " selected" : "";
       html += "<div class='cal-cell has-photo" + selClass + "' onclick=\"pickCalendarDate('" + ds + "')\">" +
         "<span>" + day + "일</span>" +
-        "<span class='cal-tag " + tagClass + "'>" + tagText + "</span>" +
+        "<span class='cal-tag settled'>정산완료</span>" +
+        "</div>";
+    } else {
+      const selClass = isSelected ? " selected" : "";
+      const labelLine1 = "리안" + formatWon(summary.rianAcc) + ",";
+      const labelLine2 = "지운 " + formatWon(summary.jiwoonAcc);
+      html += "<div class='cal-cell has-photo" + selClass + "' onclick=\"pickCalendarDate('" + ds + "')\">" +
+        "<span>" + day + "일</span>" +
+        "<span class='cal-tag unsettled'>" + labelLine1 + "<br>" + labelLine2 + "</span>" +
         "</div>";
     }
   }
