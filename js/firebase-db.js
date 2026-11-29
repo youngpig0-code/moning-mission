@@ -14,6 +14,45 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
+function calcKidEarnedFromMission(missionData, dailyTodoDoc, fixedDoc) {
+  if (!missionData) return { hasAnyPhoto: false, earned: 0 };
+
+  const kidName = missionData.childName;
+  const todoPhotos = Array.isArray(missionData.todoPhotos) ? missionData.todoPhotos : [];
+  const hasAnyTodoPhoto = todoPhotos.some(Boolean) || !!missionData.todoPhoto || !!missionData.studyPhoto;
+  const hasAnyPhoto = !!missionData.mealPhoto || hasAnyTodoPhoto;
+  if (!hasAnyPhoto) return { hasAnyPhoto: false, earned: 0 };
+
+  const mealReward = (dailyTodoDoc && dailyTodoDoc.mealReward !== null)
+    ? dailyTodoDoc.mealReward
+    : (typeof missionData.mealReward !== "undefined" && missionData.mealReward !== null
+      ? Math.max(0, Number(missionData.mealReward) || 0)
+      : (fixedDoc ? fixedDoc.mealReward : 0));
+
+  const assignedItems = (dailyTodoDoc && dailyTodoDoc[kidName] && dailyTodoDoc[kidName].length)
+    ? dailyTodoDoc[kidName]
+    : normalizeTodoItems(missionData.todoItems);
+
+  const assignedRewards = (dailyTodoDoc && dailyTodoDoc[kidName] && dailyTodoDoc[kidName].length)
+    ? (dailyTodoDoc.rewards[kidName] || [])
+    : (Array.isArray(missionData.todoRewards) ? missionData.todoRewards : []);
+
+  let earned = 0;
+  if (missionData.mealPhoto) {
+    earned += mealReward;
+  }
+
+  const slotCount = Math.max(assignedItems.length, todoPhotos.length, missionData.todoPhoto ? 1 : 0);
+  for (let i = 0; i < slotCount; i++) {
+    const pSrc = todoPhotos[i] || (i === 0 ? missionData.todoPhoto : null);
+    if (pSrc) {
+      earned += Math.max(0, Number(assignedRewards[i]) || 0);
+    }
+  }
+
+  return { hasAnyPhoto: true, earned };
+}
+
 async function fetchFixedRoutinesDoc() {
   const snap = await getDoc(doc(db, "daily_todos", "fixed_routines"));
   if (!snap.exists()) return { routines: [], mealReward: 0 };
@@ -208,16 +247,52 @@ window.fbSaveDailyTodos = async function() {
   }
 };
 
-async function refreshCalendarMaps() {
-  photoDatesMap = {};
-  settlementMap = {};
+async function refreshCalendarMaps(fixedDoc) {
+  dailyMissionSummaryMap = {};
+  settlementFlagsMap = {};
+
+  const todoSnap = await getDocs(collection(db, "daily_todos"));
+  const dailyTodoByDate = {};
+  todoSnap.forEach(s => {
+    if (s.id === "fixed_routines") return;
+    const data = s.data();
+    if (data.date) {
+      const rewardsRaw = data.rewards || {};
+      dailyTodoByDate[data.date] = {
+        홍리안: normalizeTodoItems(data["홍리안"]),
+        홍지운: normalizeTodoItems(data["홍지운"]),
+        rewards: {
+          홍리안: Array.isArray(rewardsRaw["홍리안"]) ? rewardsRaw["홍리안"].map(n => Math.max(0, Number(n) || 0)) : [],
+          홍지운: Array.isArray(rewardsRaw["홍지운"]) ? rewardsRaw["홍지운"].map(n => Math.max(0, Number(n) || 0)) : []
+        },
+        mealReward: typeof data.mealReward !== "undefined" && data.mealReward !== null ? Math.max(0, Number(data.mealReward) || 0) : null
+      };
+    }
+  });
 
   const qs = await getDocs(collection(db, "morning_missions"));
   qs.forEach(s => {
     const data = s.data();
-    const hasAnyTodo = Array.isArray(data.todoPhotos) && data.todoPhotos.some(Boolean);
-    if (data.date && (data.mealPhoto || data.todoPhoto || data.studyPhoto || hasAnyTodo)) {
-      photoDatesMap[data.date] = true;
+    if (!data.date) return;
+    const dt = data.date;
+    if (!dailyMissionSummaryMap[dt]) {
+      dailyMissionSummaryMap[dt] = { hasPhoto: false, rianEarned: 0, jiwoonEarned: 0 };
+    }
+
+    const calc = calcKidEarnedFromMission(data, dailyTodoByDate[dt] || null, fixedDoc || null);
+    if (calc.hasAnyPhoto) {
+      dailyMissionSummaryMap[dt].hasPhoto = true;
+      if (data.childName === "홍리안") {
+        dailyMissionSummaryMap[dt].rianEarned += calc.earned;
+      } else if (data.childName === "홍지운") {
+        dailyMissionSummaryMap[dt].jiwoonEarned += calc.earned;
+      }
+    }
+  });
+
+  Object.keys(dailyMissionSummaryMap).forEach(dt => {
+    if (!dailyMissionSummaryMap[dt].hasPhoto) {
+      delete dailyMissionSummaryMap[dt];
     }
   });
 
@@ -225,13 +300,13 @@ async function refreshCalendarMaps() {
   sqs.forEach(s => {
     const data = s.data();
     if (data.date) {
-      settlementMap[data.date] = !!data.settled;
+      settlementFlagsMap[data.date] = !!data.settled;
     }
   });
 
-  Object.keys(photoDatesMap).forEach(dt => {
-    if (typeof settlementMap[dt] === "undefined") {
-      settlementMap[dt] = false;
+  Object.keys(dailyMissionSummaryMap).forEach(dt => {
+    if (typeof settlementFlagsMap[dt] === "undefined") {
+      settlementFlagsMap[dt] = false;
     }
   });
 }
@@ -243,7 +318,7 @@ window.fbLoadAdmin = async function() {
   document.getElementById("mealRewardInput").value = adminMealReward;
   renderFixedMasterChips();
 
-  await refreshCalendarMaps();
+  await refreshCalendarMaps(fixedDoc);
   const d = document.getElementById("adminDate").value || TODAY;
   calYear = parseInt(d.slice(0, 4), 10);
   calMonth = parseInt(d.slice(5, 7), 10) - 1;
@@ -253,16 +328,41 @@ window.fbLoadAdmin = async function() {
 
 window.fbToggleSettlement = async function() {
   const dateStr = document.getElementById("adminDate").value;
-  if (!dateStr || !photoDatesMap[dateStr]) return;
-  const nextVal = !settlementMap[dateStr];
-  await setDoc(doc(db, "allowance_settlements", dateStr), {
-    date: dateStr,
-    settled: nextVal,
-    updatedAt: new Date().toISOString()
-  }, { merge: true });
-  settlementMap[dateStr] = nextVal;
-  renderPhotoCalendar();
-  alert(dateStr + (nextVal ? " 정산완료 처리되었습니다!" : " 미정산 상태로 변경되었습니다."));
+  if (!dateStr || !dailyMissionSummaryMap[dateStr]) return;
+
+  recomputeCalendarSummary();
+  const currentlySettled = !!(calendarDisplayMap[dateStr] && calendarDisplayMap[dateStr].isSettled);
+  const sortedDates = Object.keys(dailyMissionSummaryMap).sort();
+
+  if (!currentlySettled) {
+    // 선택한 날짜와 그 이전 미션 날짜들을 모두 정산완료 처리
+    for (const dt of sortedDates) {
+      if (dt <= dateStr) {
+        settlementFlagsMap[dt] = true;
+        await setDoc(doc(db, "allowance_settlements", dt), {
+          date: dt,
+          settled: true,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      }
+    }
+    renderPhotoCalendar();
+    alert(dateStr + " 및 이전 미션이 정산완료 처리되었습니다!");
+  } else {
+    // 선택한 날짜 이후에 정산완료된 날짜가 있다면 해당 날짜부터 미정산으로 되돌림
+    for (const dt of sortedDates) {
+      if (dt >= dateStr) {
+        settlementFlagsMap[dt] = false;
+        await setDoc(doc(db, "allowance_settlements", dt), {
+          date: dt,
+          settled: false,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      }
+    }
+    renderPhotoCalendar();
+    alert(dateStr + " 정산완료가 취소되었습니다.");
+  }
 };
 
 window.fbLoadAdminDate = async function(dateStr) {
