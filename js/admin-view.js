@@ -4,22 +4,50 @@ let adminCustomTodos = { 홍리안: [], 홍지운: [] };
 let adminTodoRewards = { 홍리안: {}, 홍지운: {} };
 let adminMealReward = 0;
 
-// 날짜별 데이터: { [dateStr]: { hasPhoto: true, rianEarned: 100, jiwoonEarned: 100 } }
 let dailyMissionSummaryMap = {};
-// 날짜별 정산 체크 상태: { [dateStr]: boolean }
 let settlementFlagsMap = {};
-// 최종 달력 표시용 맵: { [dateStr]: { isSettled: boolean, rianAcc: number, jiwoonAcc: number } }
 let calendarDisplayMap = {};
 
 let calYear = parseInt(TODAY.slice(0, 4), 10);
 let calMonth = parseInt(TODAY.slice(5, 7), 10) - 1;
+
+function renderPasskeyStatusBadges(passkeyMap) {
+  KIDS.forEach(kidName => {
+    const badge = document.getElementById("passkeyBadge_" + kidName);
+    if (!badge) return;
+    const isRegistered = !!(passkeyMap && passkeyMap[kidName]);
+    badge.textContent = isRegistered ? "✅ 등록 완료" : "❌ 미등록";
+    badge.style.color = isRegistered ? "#15803d" : "#dc2626";
+  });
+}
+
+async function registerKidPasskey(kidName) {
+  if (!confirm(kidName + " 폰에서 진행 중인지 확인하셨나요?\n지금 이 기기의 Face ID로 " + kidName + "의 패스키를 등록합니다.")) {
+    return;
+  }
+  const ok = await enrollPasskeyForKid(kidName);
+  if (ok) {
+    alert(kidName + "의 Face ID 패스키가 등록되었습니다!");
+    if (window.fbRefreshPasskeyUI) await window.fbRefreshPasskeyUI();
+  }
+}
+
+async function resetKidPasskey(kidName) {
+  if (!confirm(kidName + "의 등록된 패스키를 초기화할까요?\n초기화 후 다시 등록해야 사진 저장이 가능합니다.")) {
+    return;
+  }
+  if (window.fbDeleteKidPasskey) {
+    await window.fbDeleteKidPasskey(kidName);
+    alert(kidName + "의 패스키가 초기화되었습니다.");
+    if (window.fbRefreshPasskeyUI) await window.fbRefreshPasskeyUI();
+  }
+}
 
 function recomputeCalendarSummary() {
   calendarDisplayMap = {};
   const dates = Object.keys(dailyMissionSummaryMap).sort();
   if (!dates.length) return;
 
-  // 가장 늦은 정산완료 날짜를 찾아, 그 날짜와 그 이전 날짜들은 모두 정산완료로 간주
   let latestSettledIdx = -1;
   dates.forEach((dt, idx) => {
     if (settlementFlagsMap[dt]) {
