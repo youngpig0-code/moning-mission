@@ -152,66 +152,99 @@ function compress(file, cb) {
   reader.readAsDataURL(file);
 }
 
-async function verifyFaceIdPasskey(kidName) {
+// 관리자 전용: 해당 기기에서 특정 아이의 패스키를 Firestore에 등록
+async function enrollPasskeyForKid(kidName) {
   if (!window.PublicKeyCredential || !navigator.credentials) {
-    return confirm("이 브라우저에서는 Face ID 팝업을 직접 띄울 수 없습니다. " + kidName + "의 사진을 저장할까요?");
+    alert("이 브라우저에서는 Face ID 패스키를 지원하지 않습니다.");
+    return false;
   }
 
-  const credIdKey = "morning_passkey_cred_id_" + kidName;
-  const savedCredIdB64 = localStorage.getItem(credIdKey);
   const challenge = new Uint8Array(32);
   window.crypto.getRandomValues(challenge);
-
   const rpId = window.location.hostname || "localhost";
 
   try {
-    if (!savedCredIdB64) {
-      const createRes = await navigator.credentials.create({
-        publicKey: {
-          challenge: challenge,
-          rp: { name: "오늘의 아침 미션", id: rpId },
-          user: {
-            id: new TextEncoder().encode("kid_" + kidName),
-            name: kidName + "@morning-mission.local",
-            displayName: kidName
-          },
-          pubKeyCredParams: [{ alg: -7, type: "public-key" }, { alg: -257, type: "public-key" }],
-          authenticatorSelection: {
-            authenticatorAttachment: "platform",
-            userVerification: "required"
-          },
-          timeout: 60000
-        }
-      });
-      if (createRes && createRes.rawId) {
-        const bytes = new Uint8Array(createRes.rawId);
-        let bin = "";
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        localStorage.setItem(credIdKey, btoa(bin));
+    const createRes = await navigator.credentials.create({
+      publicKey: {
+        challenge: challenge,
+        rp: { name: "오늘의 아침 미션", id: rpId },
+        user: {
+          id: new TextEncoder().encode("kid_" + kidName),
+          name: kidName + "@morning-mission.local",
+          displayName: kidName
+        },
+        pubKeyCredParams: [{ alg: -7, type: "public-key" }, { alg: -257, type: "public-key" }],
+        authenticatorSelection: {
+          authenticatorAttachment: "platform",
+          userVerification: "required"
+        },
+        timeout: 60000
       }
-      return true;
-    } else {
-      const bin = atob(savedCredIdB64);
-      const rawId = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) rawId[i] = bin.charCodeAt(i);
+    });
 
-      const authRes = await navigator.credentials.get({
-        publicKey: {
-          challenge: challenge,
-          rpId: rpId,
-          allowCredentials: [{ id: rawId, type: "public-key" }],
-          userVerification: "required",
-          timeout: 60000
-        }
-      });
-      return !!authRes;
-    }
-  } catch (err) {
-    if (err && err.name === "NotAllowedError") {
-      alert("Face ID 인증이 취소되었거나 실패했습니다. 다시 시도해주세요.");
+    if (!createRes || !createRes.rawId) {
+      alert("패스키 등록 정보를 받지 못했습니다.");
       return false;
     }
-    return confirm("Face ID 인증 팝업이 표시되지 않았습니다(" + (err && err.name ? err.name : "오류") + "). 그래도 사진을 저장할까요?");
+
+    const bytes = new Uint8Array(createRes.rawId);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const credIdB64 = btoa(bin);
+
+    if (window.fbSaveKidPasskey) {
+      await window.fbSaveKidPasskey(kidName, credIdB64);
+    }
+    return true;
+  } catch (err) {
+    if (err && err.name === "NotAllowedError") {
+      alert("Face ID 등록이 취소되었거나 실패했습니다.");
+      return false;
+    }
+    alert("패스키 등록 오류: " + (err && err.message ? err.message : "알 수 없는 오류"));
+    return false;
+  }
+}
+
+// 아이들 화면용: Firestore에 등록된 패스키로만 인증 (신규 생성 금지)
+async function verifyFaceIdPasskey(kidName) {
+  if (!window.PublicKeyCredential || !navigator.credentials) {
+    alert("이 브라우저에서는 Face ID 인증을 사용할 수 없습니다.");
+    return false;
+  }
+
+  const savedCredIdB64 = window.fbGetCachedKidPasskey ? await window.fbGetCachedKidPasskey(kidName) : null;
+  if (!savedCredIdB64) {
+    alert(kidName + "의 Face ID 패스키가 아직 등록되지 않았습니다.\n관리자 화면에서 " + kidName + " 폰으로 먼저 패스키를 등록해 주세요.");
+    return false;
+  }
+
+  const challenge = new Uint8Array(32);
+  window.crypto.getRandomValues(challenge);
+  const rpId = window.location.hostname || "localhost";
+
+  try {
+    const bin = atob(savedCredIdB64);
+    const rawId = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) rawId[i] = bin.charCodeAt(i);
+
+    const authRes = await navigator.credentials.get({
+      publicKey: {
+        challenge: challenge,
+        rpId: rpId,
+        allowCredentials: [{ id: rawId, type: "public-key" }],
+        userVerification: "required",
+        timeout: 60000
+      }
+    });
+    return !!authRes;
+  } catch (err) {
+    if (err && err.name === "NotAllowedError") {
+      alert(kidName + "의 Face ID 인증에 실패했거나 취소되었습니다. (다른 아이 이름으로 선택했는지 확인해 주세요)");
+      return false;
+    }
+    alert("Face ID 인증 오류: " + (err && err.message ? err.message : "인증 실패"));
+    return false;
   }
 }
 
