@@ -14,6 +14,48 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
+const passkeyCache = {};
+
+async function fetchKidPasskeyDoc(kidName) {
+  const snap = await getDoc(doc(db, "passkeys", kidName));
+  if (!snap.exists()) {
+    passkeyCache[kidName] = null;
+    return null;
+  }
+  const credId = snap.data().credId || null;
+  passkeyCache[kidName] = credId;
+  return credId;
+}
+
+window.fbGetCachedKidPasskey = async function(kidName) {
+  if (typeof passkeyCache[kidName] !== "undefined") {
+    return passkeyCache[kidName];
+  }
+  return await fetchKidPasskeyDoc(kidName);
+};
+
+window.fbSaveKidPasskey = async function(kidName, credIdB64) {
+  await setDoc(doc(db, "passkeys", kidName), {
+    kidName,
+    credId: credIdB64,
+    updatedAt: new Date().toISOString()
+  });
+  passkeyCache[kidName] = credIdB64;
+};
+
+window.fbDeleteKidPasskey = async function(kidName) {
+  await deleteDoc(doc(db, "passkeys", kidName));
+  passkeyCache[kidName] = null;
+};
+
+window.fbRefreshPasskeyUI = async function() {
+  const map = {};
+  for (const kidName of KIDS) {
+    map[kidName] = await fetchKidPasskeyDoc(kidName);
+  }
+  renderPasskeyStatusBadges(map);
+};
+
 function calcKidEarnedFromMission(missionData, dailyTodoDoc, fixedDoc) {
   if (!missionData) return { hasAnyPhoto: false, earned: 0 };
 
@@ -96,6 +138,7 @@ window.fbLoadKidData = async function() {
   const name = document.getElementById("childSelect").value;
   const targetDate = getSelectedKidDate();
   try {
+    await fetchKidPasskeyDoc(name);
     const fixedDoc = await fetchFixedRoutinesDoc();
     const todoDoc = await fetchTodoForDate(targetDate);
 
@@ -312,6 +355,8 @@ async function refreshCalendarMaps(fixedDoc) {
 }
 
 window.fbLoadAdmin = async function() {
+  await window.fbRefreshPasskeyUI();
+
   const fixedDoc = await fetchFixedRoutinesDoc();
   fixedRoutineList = fixedDoc.routines;
   adminMealReward = fixedDoc.mealReward;
@@ -335,7 +380,6 @@ window.fbToggleSettlement = async function() {
   const sortedDates = Object.keys(dailyMissionSummaryMap).sort();
 
   if (!currentlySettled) {
-    // 선택한 날짜와 그 이전 미션 날짜들을 모두 정산완료 처리
     for (const dt of sortedDates) {
       if (dt <= dateStr) {
         settlementFlagsMap[dt] = true;
@@ -349,7 +393,6 @@ window.fbToggleSettlement = async function() {
     renderPhotoCalendar();
     alert(dateStr + " 및 이전 미션이 정산완료 처리되었습니다!");
   } else {
-    // 선택한 날짜 이후에 정산완료된 날짜가 있다면 해당 날짜부터 미정산으로 되돌림
     for (const dt of sortedDates) {
       if (dt >= dateStr) {
         settlementFlagsMap[dt] = false;
