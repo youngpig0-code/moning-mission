@@ -371,14 +371,36 @@ function onDateInputChange(dateStr) {
   loadAdminDate(dateStr);
 }
 
-function checkPw() {
-  if (document.getElementById("pwInput").value === "1234") {
-    adminOpen = true;
-    document.getElementById("lockCard").style.display = "none";
-    document.getElementById("dashCard").style.display = "block";
-    if (window.fbLoadAdmin) window.fbLoadAdmin();
-  } else {
-    alert("비밀번호가 틀렸습니다.");
+async function checkPw() {
+  const email = (document.getElementById("adminEmailInput").value || "").trim();
+  const pw = document.getElementById("pwInput").value || "";
+  const errEl = document.getElementById("adminLoginErr");
+  const btn = document.getElementById("adminLoginBtn");
+
+  if (!email || !pw) {
+    errEl.textContent = "이메일과 비밀번호를 모두 입력해 주세요.";
+    return;
+  }
+
+  errEl.textContent = "";
+  btn.disabled = true;
+  btn.textContent = "로그인 중...";
+
+  try {
+    if (window.fbAdminLogin) {
+      await window.fbAdminLogin(email, pw);
+    }
+  } catch (e) {
+    errEl.textContent = "로그인 실패: 이메일 또는 비밀번호를 확인해 주세요.";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "로그인";
+  }
+}
+
+async function adminLogout() {
+  if (window.fbAdminLogout) {
+    await window.fbAdminLogout();
   }
 }
 
