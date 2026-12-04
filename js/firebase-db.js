@@ -1,5 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBA_SgB4qFaT5X_aUxpyHjqG5VIYD2KgQw",
@@ -13,6 +14,37 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
+const auth = getAuth(app);
+
+window.fbAdminLogin = async function(email, password) {
+  await signInWithEmailAndPassword(auth, email, password);
+};
+
+window.fbAdminLogout = async function() {
+  await signOut(auth);
+};
+
+onAuthStateChanged(auth, async (user) => {
+  const lockCard = document.getElementById("lockCard");
+  const dashCard = document.getElementById("dashCard");
+  const emailBadge = document.getElementById("adminUserEmailBadge");
+
+  if (user) {
+    adminOpen = true;
+    if (lockCard) lockCard.style.display = "none";
+    if (dashCard) dashCard.style.display = "block";
+    if (emailBadge) emailBadge.textContent = "🔐 " + (user.email || "관리자 인증됨");
+    if (document.getElementById("adminSection").style.display !== "none" && window.fbLoadAdmin) {
+      await window.fbLoadAdmin();
+    }
+  } else {
+    adminOpen = false;
+    if (lockCard) lockCard.style.display = "block";
+    if (dashCard) dashCard.style.display = "none";
+    const pwInput = document.getElementById("pwInput");
+    if (pwInput) pwInput.value = "";
+  }
+});
 
 const passkeyCache = {};
 
@@ -355,6 +387,7 @@ async function refreshCalendarMaps(fixedDoc) {
 }
 
 window.fbLoadAdmin = async function() {
+  if (!auth.currentUser) return;
   await window.fbRefreshPasskeyUI();
 
   const fixedDoc = await fetchFixedRoutinesDoc();
