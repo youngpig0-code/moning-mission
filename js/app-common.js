@@ -1,6 +1,7 @@
 const KIDS = ["홍리안", "홍지운"];
 const MAX_DOC_BYTES = 900 * 1024;
 const TARGET_PHOTO_BYTES = 78 * 1024;
+const MEAL_CUTOFF_HOUR = 9; // 오전 9시 이후 아침밥 사진 업로드 제한
 
 let adminOpen = false;
 let isSavingLock = false;
@@ -12,6 +13,11 @@ function getToday() {
 }
 
 const TODAY = getToday();
+
+function isAfterMealCutoff() {
+  const now = new Date();
+  return now.getHours() >= MEAL_CUTOFF_HOUR;
+}
 
 function pad2(n) {
   return n < 10 ? "0" + n : "" + n;
@@ -69,6 +75,54 @@ function normalizeFixedRoutines(raw) {
     }
   });
   return result;
+}
+
+// 비즈니스 로직: 미션 문서 기준 아이 1명의 획득 금액 계산
+function calcKidEarnedFromMission(missionData, dailyTodoDoc, fixedDoc) {
+  if (!missionData) return { hasAnyPhoto: false, earned: 0 };
+
+  const kidName = missionData.childName;
+  const todoPhotos = Array.isArray(missionData.todoPhotos) ? missionData.todoPhotos : [];
+  const hasAnyTodoPhoto = todoPhotos.some(Boolean) || !!missionData.todoPhoto || !!missionData.studyPhoto;
+  const hasAnyPhoto = !!missionData.mealPhoto || hasAnyTodoPhoto;
+  if (!hasAnyPhoto) return { hasAnyPhoto: false, earned: 0 };
+
+  const fixedMealRw = fixedDoc ? Math.max(0, Number(fixedDoc.mealReward) || 0) : 0;
+  const savedMissionMealRw = (typeof missionData.mealReward !== "undefined" && missionData.mealReward !== null)
+    ? Math.max(0, Number(missionData.mealReward) || 0)
+    : 0;
+
+  let mealReward = 0;
+  if (dailyTodoDoc && dailyTodoDoc.mealReward !== null) {
+    mealReward = Math.max(0, Number(dailyTodoDoc.mealReward) || 0);
+  } else if (savedMissionMealRw > 0) {
+    mealReward = savedMissionMealRw;
+  } else {
+    mealReward = fixedMealRw;
+  }
+
+  const assignedItems = (dailyTodoDoc && dailyTodoDoc[kidName] && dailyTodoDoc[kidName].length)
+    ? dailyTodoDoc[kidName]
+    : normalizeTodoItems(missionData.todoItems);
+
+  const assignedRewards = (dailyTodoDoc && dailyTodoDoc[kidName] && dailyTodoDoc[kidName].length)
+    ? (dailyTodoDoc.rewards[kidName] || [])
+    : (Array.isArray(missionData.todoRewards) ? missionData.todoRewards : []);
+
+  let earned = 0;
+  if (missionData.mealPhoto) {
+    earned += mealReward;
+  }
+
+  const slotCount = Math.max(assignedItems.length, todoPhotos.length, missionData.todoPhoto ? 1 : 0);
+  for (let i = 0; i < slotCount; i++) {
+    const pSrc = todoPhotos[i] || (i === 0 ? missionData.todoPhoto : null);
+    if (pSrc) {
+      earned += Math.max(0, Number(assignedRewards[i]) || 0);
+    }
+  }
+
+  return { hasAnyPhoto: true, earned };
 }
 
 function showCuteLoading(kidName) {
@@ -152,7 +206,6 @@ function compress(file, cb) {
   reader.readAsDataURL(file);
 }
 
-// 관리자 전용: 해당 기기에서 특정 아이의 패스키를 Firestore에 등록
 async function enrollPasskeyForKid(kidName) {
   if (!window.PublicKeyCredential || !navigator.credentials) {
     alert("이 브라우저에서는 Face ID 패스키를 지원하지 않습니다.");
@@ -206,7 +259,6 @@ async function enrollPasskeyForKid(kidName) {
   }
 }
 
-// 아이들 화면용: Firestore에 등록된 패스키로만 인증 (신규 생성 금지)
 async function verifyFaceIdPasskey(kidName) {
   if (!window.PublicKeyCredential || !navigator.credentials) {
     alert("이 브라우저에서는 Face ID 인증을 사용할 수 없습니다.");
