@@ -88,53 +88,6 @@ window.fbRefreshPasskeyUI = async function() {
   renderPasskeyStatusBadges(map);
 };
 
-function calcKidEarnedFromMission(missionData, dailyTodoDoc, fixedDoc) {
-  if (!missionData) return { hasAnyPhoto: false, earned: 0 };
-
-  const kidName = missionData.childName;
-  const todoPhotos = Array.isArray(missionData.todoPhotos) ? missionData.todoPhotos : [];
-  const hasAnyTodoPhoto = todoPhotos.some(Boolean) || !!missionData.todoPhoto || !!missionData.studyPhoto;
-  const hasAnyPhoto = !!missionData.mealPhoto || hasAnyTodoPhoto;
-  if (!hasAnyPhoto) return { hasAnyPhoto: false, earned: 0 };
-
-  const fixedMealRw = fixedDoc ? Math.max(0, Number(fixedDoc.mealReward) || 0) : 0;
-  const savedMissionMealRw = (typeof missionData.mealReward !== "undefined" && missionData.mealReward !== null)
-    ? Math.max(0, Number(missionData.mealReward) || 0)
-    : 0;
-
-  let mealReward = 0;
-  if (dailyTodoDoc && dailyTodoDoc.mealReward !== null) {
-    mealReward = Math.max(0, Number(dailyTodoDoc.mealReward) || 0);
-  } else if (savedMissionMealRw > 0) {
-    mealReward = savedMissionMealRw;
-  } else {
-    mealReward = fixedMealRw;
-  }
-
-  const assignedItems = (dailyTodoDoc && dailyTodoDoc[kidName] && dailyTodoDoc[kidName].length)
-    ? dailyTodoDoc[kidName]
-    : normalizeTodoItems(missionData.todoItems);
-
-  const assignedRewards = (dailyTodoDoc && dailyTodoDoc[kidName] && dailyTodoDoc[kidName].length)
-    ? (dailyTodoDoc.rewards[kidName] || [])
-    : (Array.isArray(missionData.todoRewards) ? missionData.todoRewards : []);
-
-  let earned = 0;
-  if (missionData.mealPhoto) {
-    earned += mealReward;
-  }
-
-  const slotCount = Math.max(assignedItems.length, todoPhotos.length, missionData.todoPhoto ? 1 : 0);
-  for (let i = 0; i < slotCount; i++) {
-    const pSrc = todoPhotos[i] || (i === 0 ? missionData.todoPhoto : null);
-    if (pSrc) {
-      earned += Math.max(0, Number(assignedRewards[i]) || 0);
-    }
-  }
-
-  return { hasAnyPhoto: true, earned };
-}
-
 async function fetchFixedRoutinesDoc() {
   const snap = await getDoc(doc(db, "daily_todos", "fixed_routines"));
   if (!snap.exists()) return { routines: [], mealReward: 0 };
@@ -224,13 +177,22 @@ window.fbLoadKidData = async function() {
   }
 };
 
-window.fbSave = async function() {
+window.fbSave = async function(options) {
+  const allowNewMeal = options && typeof options.allowNewMeal === "boolean"
+    ? options.allowNewMeal
+    : !isAfterMealCutoff();
+
   const name = document.getElementById("childSelect").value;
   const targetDate = getSelectedKidDate();
   try {
     const cleanTodoPhotos = todoPhotosByIdx.map(p => p || null);
 
-    // 할일이 등록되지 않은 날이라도 고정 아침밥 용돈이 누락되지 않도록 재확인
+    // 09:00 이후에는 새로 추가된 아침밥 사진은 제외하고 기존 저장본만 유지
+    const hasNewMeal = !!(mealData && mealData !== initialMealPhotoSaved);
+    const finalMealPhoto = (!allowNewMeal && hasNewMeal)
+      ? (initialMealPhotoSaved || null)
+      : (mealData || null);
+
     let effectiveMealReward = Math.max(0, Number(currentMealReward) || 0);
     if (effectiveMealReward === 0) {
       const todoDoc = await fetchTodoForDate(targetDate);
@@ -247,7 +209,7 @@ window.fbSave = async function() {
     let earnedTotal = 0;
     const earnedBreakdown = [];
 
-    if (mealData && mealData !== initialMealPhotoSaved) {
+    if (finalMealPhoto && finalMealPhoto !== initialMealPhotoSaved) {
       earnedTotal += effectiveMealReward;
       earnedBreakdown.push({ label: "아침밥 완료", amount: effectiveMealReward });
     }
@@ -268,7 +230,7 @@ window.fbSave = async function() {
     const payload = {
       date: targetDate,
       childName: name,
-      mealPhoto: mealData || null,
+      mealPhoto: finalMealPhoto,
       mealReward: effectiveMealReward,
       studyPhoto: null,
       todoPhotos: cleanTodoPhotos,
@@ -293,9 +255,10 @@ window.fbSave = async function() {
       await setDoc(settleRef, { date: targetDate, settled: false });
     }
 
-    initialMealPhotoSaved = mealData || null;
+    mealData = finalMealPhoto;
+    initialMealPhotoSaved = finalMealPhoto;
     initialTodoPhotosSaved = [...cleanTodoPhotos];
-    if (mealData) setMealPreview(mealData, "저장됨");
+    setMealPreview(finalMealPhoto, finalMealPhoto ? "저장됨" : null);
     todoSavedFlags = cleanTodoPhotos.map(p => !!p);
     for (let i = 0; i < todoPhotosByIdx.length; i++) {
       refreshTodoSlotUI(i);
