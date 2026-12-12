@@ -97,11 +97,19 @@ function calcKidEarnedFromMission(missionData, dailyTodoDoc, fixedDoc) {
   const hasAnyPhoto = !!missionData.mealPhoto || hasAnyTodoPhoto;
   if (!hasAnyPhoto) return { hasAnyPhoto: false, earned: 0 };
 
-  const mealReward = (dailyTodoDoc && dailyTodoDoc.mealReward !== null)
-    ? dailyTodoDoc.mealReward
-    : (typeof missionData.mealReward !== "undefined" && missionData.mealReward !== null
-      ? Math.max(0, Number(missionData.mealReward) || 0)
-      : (fixedDoc ? fixedDoc.mealReward : 0));
+  const fixedMealRw = fixedDoc ? Math.max(0, Number(fixedDoc.mealReward) || 0) : 0;
+  const savedMissionMealRw = (typeof missionData.mealReward !== "undefined" && missionData.mealReward !== null)
+    ? Math.max(0, Number(missionData.mealReward) || 0)
+    : 0;
+
+  let mealReward = 0;
+  if (dailyTodoDoc && dailyTodoDoc.mealReward !== null) {
+    mealReward = Math.max(0, Number(dailyTodoDoc.mealReward) || 0);
+  } else if (savedMissionMealRw > 0) {
+    mealReward = savedMissionMealRw;
+  } else {
+    mealReward = fixedMealRw;
+  }
 
   const assignedItems = (dailyTodoDoc && dailyTodoDoc[kidName] && dailyTodoDoc[kidName].length)
     ? dailyTodoDoc[kidName]
@@ -222,12 +230,26 @@ window.fbSave = async function() {
   try {
     const cleanTodoPhotos = todoPhotosByIdx.map(p => p || null);
 
+    // 할일이 등록되지 않은 날이라도 고정 아침밥 용돈이 누락되지 않도록 재확인
+    let effectiveMealReward = Math.max(0, Number(currentMealReward) || 0);
+    if (effectiveMealReward === 0) {
+      const todoDoc = await fetchTodoForDate(targetDate);
+      if (todoDoc.mealReward !== null) {
+        effectiveMealReward = todoDoc.mealReward;
+      } else {
+        const fixedDoc = await fetchFixedRoutinesDoc();
+        effectiveMealReward = fixedDoc.mealReward;
+      }
+      currentMealReward = effectiveMealReward;
+      updateKidMealRewardBadge();
+    }
+
     let earnedTotal = 0;
     const earnedBreakdown = [];
 
     if (mealData && mealData !== initialMealPhotoSaved) {
-      earnedTotal += currentMealReward;
-      earnedBreakdown.push({ label: "아침밥 완료", amount: currentMealReward });
+      earnedTotal += effectiveMealReward;
+      earnedBreakdown.push({ label: "아침밥 완료", amount: effectiveMealReward });
     }
 
     for (let i = 0; i < cleanTodoPhotos.length; i++) {
@@ -247,7 +269,7 @@ window.fbSave = async function() {
       date: targetDate,
       childName: name,
       mealPhoto: mealData || null,
-      mealReward: currentMealReward,
+      mealReward: effectiveMealReward,
       studyPhoto: null,
       todoPhotos: cleanTodoPhotos,
       todoPhoto: cleanTodoPhotos[0] || null,
