@@ -1,4 +1,5 @@
 let fixedRoutineList = [];
+let selectedRepeatDays = [];
 let adminSelectedFixed = { 홍리안: [], 홍지운: [] };
 let adminCustomTodos = { 홍리안: [], 홍지운: [] };
 let adminTodoRewards = { 홍리안: {}, 홍지운: {} };
@@ -10,6 +11,28 @@ let calendarDisplayMap = {};
 
 let calYear = parseInt(TODAY.slice(0, 4), 10);
 let calMonth = parseInt(TODAY.slice(5, 7), 10) - 1;
+
+function renderWeekdayPicker() {
+  const el = document.getElementById("fixedWeekdayPicker");
+  if (!el) return;
+  el.innerHTML = WEEKDAY_LABELS.map((label, dayIdx) => {
+    const active = selectedRepeatDays.includes(dayIdx);
+    return "<button type='button' class='weekday-chip" + (active ? " active" : "") + "' onclick='toggleRepeatWeekday(" + dayIdx + ")'>" +
+      label +
+      "</button>";
+  }).join("");
+}
+
+function toggleRepeatWeekday(dayIdx) {
+  const pos = selectedRepeatDays.indexOf(dayIdx);
+  if (pos >= 0) {
+    selectedRepeatDays.splice(pos, 1);
+  } else {
+    selectedRepeatDays.push(dayIdx);
+    selectedRepeatDays.sort((a, b) => a - b);
+  }
+  renderWeekdayPicker();
+}
 
 function renderPasskeyStatusBadges(passkeyMap) {
   KIDS.forEach(kidName => {
@@ -99,15 +122,16 @@ function getCombinedAdminTodoList(kidName) {
 function renderFixedMasterChips() {
   const el = document.getElementById("fixedMasterChips");
   if (!fixedRoutineList.length) {
-    el.innerHTML = "<span style='font-size:11px; color:#b45309;'>등록된 고정 할일이 없습니다. 위 입력창에서 자주 쓰는 할일과 용돈을 추가해 주세요.</span>";
+    el.innerHTML = "<span style='font-size:11px; color:#b45309;'>등록된 고정/반복 할일이 없습니다. 위 입력창에서 자주 쓰는 할일과 용돈을 추가해 주세요.</span>";
     return;
   }
-  el.innerHTML = fixedRoutineList.map((item, idx) =>
-    "<span class='fixed-master-chip'>" +
-    "<span>⭐ " + escapeHtml(item.text) + " (" + formatWon(item.reward) + ")</span>" +
-    "<button type='button' class='fixed-master-del' title='고정 목록에서 삭제' onclick=\"removeFixedRoutineItem(" + idx + ")\">✕</button>" +
-    "</span>"
-  ).join("");
+  el.innerHTML = fixedRoutineList.map((item, idx) => {
+    const dayTag = formatWeekdaysLabel(item.days);
+    return "<span class='fixed-master-chip'>" +
+      "<span>⭐ " + escapeHtml(item.text) + " (" + formatWon(item.reward) + " · " + dayTag + ")</span>" +
+      "<button type='button' class='fixed-master-del' title='고정 목록에서 삭제' onclick=\"removeFixedRoutineItem(" + idx + ")\">✕</button>" +
+      "</span>";
+  }).join("");
 }
 
 function renderFixedPickersForAllKids() {
@@ -115,7 +139,7 @@ function renderFixedPickersForAllKids() {
     const el = document.getElementById("fixedPicker_" + kidName);
     if (!el) return;
     if (!fixedRoutineList.length) {
-      el.innerHTML = "<span style='font-size:11px; color:#94a3b8;'>위 노란 상자에서 먼저 고정 할일을 등록하면 여기에 선택 칩이 나타납니다.</span>";
+      el.innerHTML = "<span style='font-size:11px; color:#94a3b8;'>위 노란 상자에서 먼저 고정/반복 할일을 등록하면 여기에 선택 칩이 나타납니다.</span>";
       return;
     }
     const selectedSet = new Set(adminSelectedFixed[kidName] || []);
@@ -123,8 +147,9 @@ function renderFixedPickersForAllKids() {
       const isSel = selectedSet.has(item.text);
       const prefix = isSel ? "✓ " : "+ ";
       const rwText = item.reward > 0 ? (" · " + formatWon(item.reward)) : "";
+      const daySub = (item.days && item.days.length) ? (" [" + formatWeekdaysLabel(item.days).replace("매주 ", "") + "]") : "";
       return "<button type='button' class='fixed-pick-chip" + (isSel ? " selected" : "") + "' onclick=\"toggleFixedForKid('" + kidName + "', '" + escapeJsStr(item.text) + "')\">" +
-        prefix + escapeHtml(item.text) + rwText +
+        prefix + escapeHtml(item.text) + rwText + daySub +
         "</button>";
     }).join("");
   });
@@ -182,7 +207,7 @@ function toggleFixedForKid(kidName, item) {
 
 function selectAllFixedForKid(kidName) {
   if (!fixedRoutineList.length) {
-    alert("먼저 위 노란 상자에서 고정 할일을 등록해 주세요.");
+    alert("먼저 위 노란 상자에서 고정/반복 할일을 등록해 주세요.");
     return;
   }
   if (!adminTodoRewards[kidName]) adminTodoRewards[kidName] = {};
@@ -243,21 +268,28 @@ async function addFixedRoutineItem() {
   const parts = input.value.split(/\n|,/).map(s => s.trim()).filter(Boolean);
   if (!parts.length) return;
   const rw = rewardInput ? Math.max(0, Number(rewardInput.value) || 0) : 0;
+  const daysCopy = [...selectedRepeatDays];
 
   parts.forEach(p => {
     const existing = fixedRoutineList.find(r => r.text === p);
     if (existing) {
       existing.reward = rw;
+      existing.days = daysCopy;
     } else {
-      fixedRoutineList.push({ text: p, reward: rw });
+      fixedRoutineList.push({ text: p, reward: rw, days: daysCopy });
     }
   });
 
   input.value = "";
   if (rewardInput) rewardInput.value = "";
+  selectedRepeatDays = [];
+  renderWeekdayPicker();
   renderFixedMasterChips();
   renderFixedPickersForAllKids();
   if (window.fbSaveFixedRoutines) await window.fbSaveFixedRoutines();
+
+  const curDate = document.getElementById("adminDate").value;
+  if (curDate && window.fbLoadAdminDate) await window.fbLoadAdminDate(curDate);
 }
 
 async function removeFixedRoutineItem(idx) {
@@ -419,3 +451,5 @@ function toggleSettlement() {
 function deleteSelectedDate() {
   if (window.fbDeleteDate) window.fbDeleteDate();
 }
+
+renderWeekdayPicker();
