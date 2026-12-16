@@ -106,17 +106,18 @@ window.fbSaveFixedRoutines = async function() {
     updatedAt: new Date().toISOString()
   }, { merge: true });
   const st = document.getElementById("fixedRoutineStatus");
-  if (st) st.textContent = "고정·용돈 설정 저장됨";
+  if (st) st.textContent = "고정·요일반복 설정 저장됨";
 };
 
 async function fetchTodoForDate(dateStr) {
   const snap = await getDoc(doc(db, "daily_todos", dateStr));
   if (!snap.exists()) {
-    return { 홍리안: [], 홍지운: [], rewards: { 홍리안: [], 홍지운: [] }, mealReward: null };
+    return { hasSavedDoc: false, 홍리안: [], 홍지운: [], rewards: { 홍리안: [], 홍지운: [] }, mealReward: null };
   }
   const data = snap.data();
   const rewardsRaw = data.rewards || {};
   return {
+    hasSavedDoc: true,
     홍리안: normalizeTodoItems(data["홍리안"]),
     홍지운: normalizeTodoItems(data["홍지운"]),
     rewards: {
@@ -124,6 +125,29 @@ async function fetchTodoForDate(dateStr) {
       홍지운: Array.isArray(rewardsRaw["홍지운"]) ? rewardsRaw["홍지운"].map(n => Math.max(0, Number(n) || 0)) : []
     },
     mealReward: typeof data.mealReward !== "undefined" && data.mealReward !== null ? Math.max(0, Number(data.mealReward) || 0) : null
+  };
+}
+
+function resolveKidTodosForDate(kidName, dateStr, todoDoc, fixedDoc, missionDoc) {
+  if (todoDoc && todoDoc.hasSavedDoc) {
+    return {
+      items: todoDoc[kidName] || [],
+      rewards: (todoDoc.rewards && todoDoc.rewards[kidName]) || [],
+      isRecurringAuto: false
+    };
+  }
+  const autoList = getAutoRecurringItemsForDate(fixedDoc && fixedDoc.routines, dateStr);
+  if (autoList.length) {
+    return {
+      items: autoList.map(r => r.text),
+      rewards: autoList.map(r => r.reward),
+      isRecurringAuto: true
+    };
+  }
+  return {
+    items: normalizeTodoItems(missionDoc && missionDoc.todoItems),
+    rewards: Array.isArray(missionDoc && missionDoc.todoRewards) ? missionDoc.todoRewards : [],
+    isRecurringAuto: false
   };
 }
 
@@ -138,24 +162,14 @@ window.fbLoadKidData = async function() {
     currentMealReward = todoDoc.mealReward !== null ? todoDoc.mealReward : fixedDoc.mealReward;
     updateKidMealRewardBadge();
 
-    const assignedItems = todoDoc[name] || [];
-    const assignedRewards = todoDoc.rewards[name] || [];
-
     const snap = await getDoc(doc(db, "morning_missions", targetDate + "_" + name));
     const d = snap.exists() ? snap.data() : null;
 
-    const effectiveItems = assignedItems.length
-      ? assignedItems
-      : normalizeTodoItems(d && d.todoItems);
-
-    const effectiveRewards = assignedItems.length
-      ? assignedRewards
-      : (Array.isArray(d && d.todoRewards) ? d.todoRewards : []);
-
+    const resolved = resolveKidTodosForDate(name, targetDate, todoDoc, fixedDoc, d);
     const existingTodoPhotos = Array.isArray(d && d.todoPhotos) ? d.todoPhotos : [];
     const legacyTodoPhoto = (d && d.todoPhoto) || null;
 
-    renderKidTodoSlots(effectiveItems, effectiveRewards, existingTodoPhotos, legacyTodoPhoto);
+    renderKidTodoSlots(resolved.items, resolved.rewards, existingTodoPhotos, legacyTodoPhoto);
 
     if (d && d.mealPhoto) {
       mealData = d.mealPhoto;
@@ -187,7 +201,6 @@ window.fbSave = async function(options) {
   try {
     const cleanTodoPhotos = todoPhotosByIdx.map(p => p || null);
 
-    // 09:00 이후에는 새로 추가된 아침밥 사진은 제외하고 기존 저장본만 유지
     const hasNewMeal = !!(mealData && mealData !== initialMealPhotoSaved);
     const finalMealPhoto = (!allowNewMeal && hasNewMeal)
       ? (initialMealPhotoSaved || null)
@@ -319,6 +332,7 @@ async function refreshCalendarMaps(fixedDoc) {
     if (data.date) {
       const rewardsRaw = data.rewards || {};
       dailyTodoByDate[data.date] = {
+        hasSavedDoc: true,
         홍리안: normalizeTodoItems(data["홍리안"]),
         홍지운: normalizeTodoItems(data["홍지운"]),
         rewards: {
@@ -441,16 +455,29 @@ window.fbLoadAdminDate = async function(dateStr) {
   document.getElementById("mealRewardInput").value = adminMealReward;
 
   const fixedSet = new Set(fixedRoutineList.map(r => r.text));
+  const autoRecurring = getAutoRecurringItemsForDate(fixedRoutineList, dateStr);
+  let usedAutoForAnyKid = false;
 
   KIDS.forEach(kidName => {
-    const savedList = todoDoc[kidName] || [];
-    const savedRewards = todoDoc.rewards[kidName] || [];
-    adminSelectedFixed[kidName] = savedList.filter(item => fixedSet.has(item));
-    adminCustomTodos[kidName] = savedList.filter(item => !fixedSet.has(item));
+    let listToUse = [];
+    let rewardsToUse = [];
+
+    if (todoDoc.hasSavedDoc) {
+      listToUse = todoDoc[kidName] || [];
+      rewardsToUse = (todoDoc.rewards && todoDoc.rewards[kidName]) || [];
+    } else if (autoRecurring.length) {
+      usedAutoForAnyKid = true;
+      listToUse = autoRecurring.map(r => r.text);
+      rewardsToUse = autoRecurring.map(r => r.reward);
+    }
+
+    adminSelectedFixed[kidName] = listToUse.filter(item => fixedSet.has(item));
+    adminCustomTodos[kidName] = listToUse.filter(item => !fixedSet.has(item));
+
     const rwMap = {};
-    savedList.forEach((item, idx) => {
-      if (typeof savedRewards[idx] !== "undefined") {
-        rwMap[item] = Math.max(0, Number(savedRewards[idx]) || 0);
+    listToUse.forEach((item, idx) => {
+      if (typeof rewardsToUse[idx] !== "undefined") {
+        rwMap[item] = Math.max(0, Number(rewardsToUse[idx]) || 0);
       } else {
         rwMap[item] = getFixedRewardByText(item);
       }
@@ -462,21 +489,23 @@ window.fbLoadAdminDate = async function(dateStr) {
   renderAdminTodoChips("홍리안");
   renderAdminTodoChips("홍지운");
 
-  const hasAnySaved = (todoDoc["홍리안"] || []).length || (todoDoc["홍지운"] || []).length;
-  document.getElementById("todoSaveStatus").textContent = hasAnySaved
-    ? "현재 저장된 할일·용돈이 불러와졌습니다."
-    : "① 고정 할일을 선택하고 ② 추가 할일과 용돈을 입력해 주세요.";
+  const statusEl = document.getElementById("todoSaveStatus");
+  if (todoDoc.hasSavedDoc) {
+    statusEl.textContent = "현재 저장된 할일·용돈이 불러와졌습니다.";
+  } else if (usedAutoForAnyKid) {
+    const wdLabel = WEEKDAY_LABELS[getWeekdayFromDateStr(dateStr)];
+    statusEl.textContent = "🔁 매주 " + wdLabel + "요일 반복 할일이 자동 채워졌습니다. 확인 후 [할일·용돈 저장]을 누르세요.";
+  } else {
+    statusEl.textContent = "① 고정 할일을 선택하고 ② 추가 할일과 용돈을 입력해 주세요.";
+  }
 
   let html = "";
   for (const name of KIDS) {
     const snap = await getDoc(doc(db, "morning_missions", dateStr + "_" + name));
     const d = snap.exists() ? snap.data() : null;
-    const assignedItems = (todoDoc[name] && todoDoc[name].length)
-      ? todoDoc[name]
-      : normalizeTodoItems(d && d.todoItems);
-    const assignedRewards = (todoDoc[name] && todoDoc[name].length)
-      ? todoDoc.rewards[name]
-      : (Array.isArray(d && d.todoRewards) ? d.todoRewards : []);
+    const resolved = resolveKidTodosForDate(name, dateStr, todoDoc, fixedDoc, d);
+    const assignedItems = resolved.items;
+    const assignedRewards = resolved.rewards;
 
     const savedTodoPhotos = Array.isArray(d && d.todoPhotos) ? d.todoPhotos : [];
     const legacyPhoto = (d && d.todoPhoto) || null;
