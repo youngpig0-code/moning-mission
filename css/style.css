@@ -63,7 +63,7 @@ label.lbl {
   color: #64748b;
   margin-bottom: 5px;
 }
-select, input[type="text"], input[type="number"], input[type="date"], input[type="password"] {
+select, input[type="text"], input[type="email"], input[type="number"], input[type="date"], input[type="password"] {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -217,7 +217,7 @@ input[type="date"] {
   border: 1px solid #86efac;
 }
 
-/* 용돈 및 고정 할일 세팅 카드 */
+/* 용돈 및 고정/요일 반복 할일 세팅 카드 */
 .fixed-setup-card {
   background: #fffbeb;
   border: 1px solid #fde68a;
@@ -237,6 +237,27 @@ input[type="date"] {
   width: 110px !important;
   flex: 0 0 110px;
   text-align: right;
+}
+.weekday-pick-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.weekday-chip {
+  border: 1px solid #fcd34d;
+  background: #ffffff;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.weekday-chip.active {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
 }
 .fixed-setup-btn {
   border: none;
