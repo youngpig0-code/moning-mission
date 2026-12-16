@@ -1,7 +1,8 @@
 const KIDS = ["홍리안", "홍지운"];
+const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 const MAX_DOC_BYTES = 900 * 1024;
 const TARGET_PHOTO_BYTES = 78 * 1024;
-const MEAL_CUTOFF_HOUR = 9; // 오전 9시 이후 아침밥 사진 업로드 제한
+const MEAL_CUTOFF_HOUR = 9;
 
 let adminOpen = false;
 let isSavingLock = false;
@@ -13,6 +14,19 @@ function getToday() {
 }
 
 const TODAY = getToday();
+
+function getWeekdayFromDateStr(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return new Date().getDay();
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(y, m - 1, d).getDay();
+}
+
+function formatWeekdaysLabel(days) {
+  if (!Array.isArray(days) || !days.length) return "항상";
+  const sorted = [...new Set(days.map(Number).filter(n => n >= 0 && n <= 6))].sort((a, b) => a - b);
+  if (!sorted.length) return "항상";
+  return "매주 " + sorted.map(d => WEEKDAY_LABELS[d]).join(",");
+}
 
 function isAfterMealCutoff() {
   const now = new Date();
@@ -61,23 +75,36 @@ function normalizeTodoItems(raw) {
   return [];
 }
 
+// { text, reward, days: [0..6] } 형태로 정규화 (days가 비어있으면 수동 선택용 고정 할일)
 function normalizeFixedRoutines(raw) {
   if (!Array.isArray(raw)) return [];
   const result = [];
   raw.forEach(item => {
     if (typeof item === "string") {
       const t = item.trim();
-      if (t && !result.some(r => r.text === t)) result.push({ text: t, reward: 0 });
+      if (t && !result.some(r => r.text === t)) {
+        result.push({ text: t, reward: 0, days: [] });
+      }
     } else if (item && typeof item === "object") {
       const t = String(item.text || "").trim();
       const rw = Math.max(0, Number(item.reward) || 0);
-      if (t && !result.some(r => r.text === t)) result.push({ text: t, reward: rw });
+      const days = Array.isArray(item.days)
+        ? [...new Set(item.days.map(Number).filter(n => n >= 0 && n <= 6))].sort((a, b) => a - b)
+        : [];
+      if (t && !result.some(r => r.text === t)) {
+        result.push({ text: t, reward: rw, days });
+      }
     }
   });
   return result;
 }
 
-// 비즈니스 로직: 미션 문서 기준 아이 1명의 획득 금액 계산
+// 특정 날짜에 자동 적용될 반복 할일 목록 반환
+function getAutoRecurringItemsForDate(routines, dateStr) {
+  const wd = getWeekdayFromDateStr(dateStr);
+  return normalizeFixedRoutines(routines).filter(r => Array.isArray(r.days) && r.days.includes(wd));
+}
+
 function calcKidEarnedFromMission(missionData, dailyTodoDoc, fixedDoc) {
   if (!missionData) return { hasAnyPhoto: false, earned: 0 };
 
@@ -101,13 +128,22 @@ function calcKidEarnedFromMission(missionData, dailyTodoDoc, fixedDoc) {
     mealReward = fixedMealRw;
   }
 
-  const assignedItems = (dailyTodoDoc && dailyTodoDoc[kidName] && dailyTodoDoc[kidName].length)
-    ? dailyTodoDoc[kidName]
-    : normalizeTodoItems(missionData.todoItems);
+  let assignedItems = [];
+  let assignedRewards = [];
 
-  const assignedRewards = (dailyTodoDoc && dailyTodoDoc[kidName] && dailyTodoDoc[kidName].length)
-    ? (dailyTodoDoc.rewards[kidName] || [])
-    : (Array.isArray(missionData.todoRewards) ? missionData.todoRewards : []);
+  if (dailyTodoDoc && dailyTodoDoc.hasSavedDoc) {
+    assignedItems = dailyTodoDoc[kidName] || [];
+    assignedRewards = (dailyTodoDoc.rewards && dailyTodoDoc.rewards[kidName]) || [];
+  } else {
+    const autoList = getAutoRecurringItemsForDate(fixedDoc && fixedDoc.routines, missionData.date);
+    if (autoList.length) {
+      assignedItems = autoList.map(r => r.text);
+      assignedRewards = autoList.map(r => r.reward);
+    } else {
+      assignedItems = normalizeTodoItems(missionData.todoItems);
+      assignedRewards = Array.isArray(missionData.todoRewards) ? missionData.todoRewards : [];
+    }
+  }
 
   let earned = 0;
   if (missionData.mealPhoto) {
