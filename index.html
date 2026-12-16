@@ -124,7 +124,7 @@
           </div>
           <input id="adminDate" type="date" onchange="onDateInputChange(this.value)" />
 
-          <!-- 아침밥 용돈 & 고정 할일 목록 세팅 영역 -->
+          <!-- 아침밥 용돈 & 고정/요일 반복 할일 목록 세팅 영역 -->
           <div style="margin-top:12px; padding-top:12px; border-top:1px solid #f1f5f9;">
             <div class="fixed-setup-card">
               <div class="meal-reward-row">
@@ -134,14 +134,16 @@
               </div>
 
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <span style="font-size:12px; font-weight:900; color:#92400e;">⭐ 고정 할일 & 기본 용돈 세팅</span>
+                <span style="font-size:12px; font-weight:900; color:#92400e;">⭐ 고정 & 매주 요일 반복 할일 세팅</span>
                 <span id="fixedRoutineStatus" style="font-size:11px; color:#b45309; font-weight:700;"></span>
               </div>
               <div class="todo-add-row">
-                <input id="fixedRoutineInput" type="text" placeholder="고정 할일 (예: 이불 개기)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addFixedRoutineItem(); }" />
+                <input id="fixedRoutineInput" type="text" placeholder="할일 (예: 피아노 연습, 영어단어)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addFixedRoutineItem(); }" />
                 <input id="fixedRoutineRewardInput" type="number" min="0" step="100" class="reward-mini-input" placeholder="용돈(원)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addFixedRoutineItem(); }" />
-                <button type="button" class="fixed-setup-btn" onclick="addFixedRoutineItem()">+ 고정 추가</button>
+                <button type="button" class="fixed-setup-btn" onclick="addFixedRoutineItem()">+ 등록</button>
               </div>
+              <div id="fixedWeekdayPicker" class="weekday-pick-row"></div>
+              <div style="font-size:10px; color:#b45309; margin-top:4px;">요일을 고르면 매주 해당 요일에 자동 반영됩니다. (안 고르면 고정 선택용으로만 등록)</div>
               <div id="fixedMasterChips" class="todo-chips-wrap" style="border-top-color:#fde68a;"></div>
             </div>
 
@@ -155,7 +157,7 @@
                 <button type="button" class="fixed-all-btn" onclick="selectAllFixedForKid('홍리안')">고정 할일 전체 담기</button>
               </div>
 
-              <div class="step-badge">① 고정 할일에서 골라 담기 (터치해서 선택/해제)</div>
+              <div class="step-badge">① 고정/요일 할일에서 골라 담기 (터치해서 선택/해제)</div>
               <div id="fixedPicker_홍리안" class="fixed-pick-wrap"></div>
 
               <div class="step-badge">② 홍리안 개별 할일 직접 입력 (key-in) & 용돈</div>
@@ -175,7 +177,7 @@
                 <button type="button" class="fixed-all-btn" onclick="selectAllFixedForKid('홍지운')">고정 할일 전체 담기</button>
               </div>
 
-              <div class="step-badge">① 고정 할일에서 골라 담기 (터치해서 선택/해제)</div>
+              <div class="step-badge">① 고정/요일 할일에서 골라 담기 (터치해서 선택/해제)</div>
               <div id="fixedPicker_홍지운" class="fixed-pick-wrap"></div>
 
               <div class="step-badge">② 홍지운 개별 할일 직접 입력 (key-in) & 용돈</div>
