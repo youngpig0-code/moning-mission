@@ -13,6 +13,7 @@ let ttColorModeActive = false;
 let ttEditingCell = null;
 let ttSelectedBlock = null;
 let ttColorTargetBlock = null;
+let ttLoadedSlotName = null; // 불러온 시점의 원본 시간표 이름
 
 // 아이별 여러 시간표 보관: { activeSlotId, slots: { [slotId]: { id, name, cells } } }
 let ttStore = {
@@ -144,6 +145,7 @@ function loadSelectedTimetableSlot() {
   if (!kidData.slots[sel.value]) return;
 
   kidData.activeSlotId = sel.value;
+  ttLoadedSlotName = kidData.slots[sel.value].name || "";
   ttEditingCell = null;
   ttSelectedBlock = null;
   ttColorTargetBlock = null;
@@ -182,6 +184,7 @@ async function deleteSelectedTimetableSlot() {
 
 function switchTimetableKid(kidName) {
   ttCurrentKid = kidName;
+  ttLoadedSlotName = null;
   ttEditingCell = null;
   ttSelectedBlock = null;
   ttColorTargetBlock = null;
@@ -503,6 +506,7 @@ function commitTimetableCell(dIdx, sIdx, value) {
   renderTimetableTable();
 }
 
+
 async function saveTimetable() {
   if (ttEditingCell) {
     const inp = document.getElementById("ttActiveInput");
@@ -511,7 +515,6 @@ async function saveTimetable() {
 
   const kidData = ttStore[ttCurrentKid];
   const currentSlot = getActiveSlot();
-  const targetId = kidData.activeSlotId || "default";
   const inputName = (document.getElementById("ttTitleInput")?.value || "").trim()
     || currentSlot?.name
     || (ttCurrentKid + " 시간표");
@@ -521,13 +524,30 @@ async function saveTimetable() {
     clonedCells[k] = { ...currentSlot.cells[k] };
   });
 
-  // 불러온 슬롯 ID를 유지한 채 이름과 셀 내용을 덮어쓰기
+  // 1) 불러온 파일명과 동일하면 현재 슬롯에 덮어쓰기
+  // 2) 파일명을 바꿨으면 새 슬롯으로 생성(이미 같은 이름의 다른 슬롯이 있으면 그 슬롯 ID 사용)
+  let targetId = kidData.activeSlotId || "default";
+  const isRenamedFromLoaded = ttLoadedSlotName !== null && inputName !== ttLoadedSlotName;
+
+  if (isRenamedFromLoaded) {
+    const matchedExisting = Object.values(kidData.slots).find(s => s.name === inputName);
+    if (matchedExisting) {
+      targetId = matchedExisting.id;
+    } else {
+      const candidateId = makeSlotId(inputName);
+      targetId = kidData.slots[candidateId]
+        ? `${candidateId}_${Date.now().toString().slice(-4)}`
+        : candidateId;
+    }
+  }
+
   kidData.slots[targetId] = {
     id: targetId,
     name: inputName,
     cells: clonedCells
   };
   kidData.activeSlotId = targetId;
+  ttLoadedSlotName = inputName;
 
   renderTimetableSlotSelect();
   syncTimetableMetaUI();
@@ -548,6 +568,8 @@ function printTimetable() {
 window.applyLoadedTimetable = function(kidName, rawData) {
   ttStore[kidName] = normalizeKidSchedules(kidName, rawData);
   if (kidName === ttCurrentKid) {
+    const activeSlot = getActiveSlot(kidName);
+    ttLoadedSlotName = activeSlot ? (activeSlot.name || "") : null;
     renderTimetableSlotSelect();
     syncTimetableMetaUI();
     renderTimetableTable();
