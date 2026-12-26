@@ -9,11 +9,23 @@ const TT_SLOTS = [
 
 let ttCurrentKid = "홍리안";
 let ttActiveColor = "";
-let ttEditingCell = null; // { dayIdx, slotIdx }
+let ttEditingCell = null;
 let ttStore = {
   홍리안: createEmptyTimetable("리안이 시간표"),
   홍지운: createEmptyTimetable("지운이 시간표")
 };
+
+function initTimetableRangeSelects() {
+  const startSel = document.getElementById("ttRangeStart");
+  const endSel = document.getElementById("ttRangeEnd");
+  if (!startSel || !endSel) return;
+
+  const opts = TT_SLOTS.map((t, idx) => `<option value="${idx}">${t}</option>`).join("");
+  startSel.innerHTML = opts;
+  endSel.innerHTML = opts;
+  startSel.value = "4"; // 10:00
+  endSel.value = "12"; // 14:00
+}
 
 function createEmptyTimetable(defaultTitle) {
   const cells = {};
@@ -80,12 +92,53 @@ function pickTimetableColor(color) {
   });
 }
 
+function getSelectedRangeBounds() {
+  const dIdx = parseInt(document.getElementById("ttRangeDay").value, 10);
+  const s1 = parseInt(document.getElementById("ttRangeStart").value, 10);
+  const s2 = parseInt(document.getElementById("ttRangeEnd").value, 10);
+  const startIdx = Math.min(s1, s2);
+  const endIdx = Math.max(s1, s2);
+  return { dIdx, startIdx, endIdx };
+}
+
+function applyTimetableRange() {
+  const { dIdx, startIdx, endIdx } = getSelectedRangeBounds();
+  const textInput = document.getElementById("ttRangeText");
+  const text = (textInput ? textInput.value : "").trim();
+  const data = ttStore[ttCurrentKid];
+
+  for (let s = startIdx; s <= endIdx; s++) {
+    const key = `${dIdx}_${s}`;
+    const prev = data.cells[key] || { text: "", color: "" };
+    data.cells[key] = {
+      text: text || prev.text,
+      color: ttActiveColor || prev.color
+    };
+  }
+
+  renderTimetableTable();
+  const st = document.getElementById("ttSaveStatus");
+  if (st) st.textContent = `${TT_DAYS[dIdx]} ${TT_SLOTS[startIdx]}~${TT_SLOTS[endIdx]} 반영됨 (저장 필요)`;
+}
+
+function clearTimetableRange() {
+  const { dIdx, startIdx, endIdx } = getSelectedRangeBounds();
+  const data = ttStore[ttCurrentKid];
+
+  for (let s = startIdx; s <= endIdx; s++) {
+    data.cells[`${dIdx}_${s}`] = { text: "", color: "" };
+  }
+
+  renderTimetableTable();
+  const st = document.getElementById("ttSaveStatus");
+  if (st) st.textContent = `${TT_DAYS[dIdx]} ${TT_SLOTS[startIdx]}~${TT_SLOTS[endIdx]} 비움 (저장 필요)`;
+}
+
 function renderTimetableTable() {
   const tbody = document.getElementById("ttTableBody");
   if (!tbody) return;
   const data = ttStore[ttCurrentKid];
 
-  // 요일별로 같은 텍스트+색상이 연속되면 rowspan으로 묶어 이미지처럼 표시
   const skipMap = {};
   const spans = {};
 
@@ -152,7 +205,6 @@ function startEditTimetableCell(dIdx, sIdx) {
   const key = `${dIdx}_${sIdx}`;
   const cur = data.cells[key] || { text: "", color: "" };
 
-  // 팔레트에서 색을 고른 상태면 클릭 시 해당 색상도 함께 반영(같은 색 다시 누르면 해제)
   if (ttActiveColor !== undefined && document.querySelector(".tt-color-dot.active")?.getAttribute("data-color") !== "") {
     cur.color = cur.color === ttActiveColor ? "" : ttActiveColor;
     data.cells[key] = cur;
@@ -197,3 +249,5 @@ window.applyLoadedTimetable = function(kidName, rawData) {
     renderTimetableTable();
   }
 };
+
+initTimetableRangeSelects();
