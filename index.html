@@ -119,13 +119,19 @@
           <div class="tt-toolbar">
             <button type="button" id="ttBtn_홍리안" class="tt-kid-btn active" onclick="switchTimetableKid('홍리안')">👧 리안 시간표</button>
             <button type="button" id="ttBtn_홍지운" class="tt-kid-btn" onclick="switchTimetableKid('홍지운')">👦 지운 시간표</button>
-            <button type="button" class="tt-save-btn" onclick="saveTimetable()">💾 시간표 저장</button>
+            <button type="button" class="tt-save-btn" onclick="saveTimetable()">💾 이름 저장</button>
             <button type="button" class="tt-print-btn" onclick="printTimetable()">🖨️ 출력하기</button>
           </div>
 
-          <div class="tt-meta-row">
-            <input id="ttTitleInput" type="text" placeholder="제목 (예: 지운이 초3 여름)" oninput="onTimetableMetaChange()" />
-            <input id="ttDateInput" type="date" onchange="onTimetableMetaChange()" />
+          <!-- 저장된 시간표 불러오기/삭제 + 시간표 이름 입력 -->
+          <div class="tt-meta-row" style="grid-template-columns: 1fr auto auto;">
+            <select id="ttSlotSelect" onchange="onTimetableSlotSelectChange()"></select>
+            <button type="button" class="tt-kid-btn" onclick="loadSelectedTimetableSlot()">📂 불러오기</button>
+            <button type="button" class="del-btn" onclick="deleteSelectedTimetableSlot()">삭제</button>
+          </div>
+
+          <div class="tt-meta-row" style="grid-template-columns: 1fr;">
+            <input id="ttTitleInput" type="text" placeholder="시간표 이름 (예: 지운이 초3 여름, 방학 특강)" oninput="onTimetableMetaChange()" />
           </div>
 
           <!-- 시간 구간 일괄 입력 -->
@@ -145,7 +151,7 @@
             <button type="button" class="tt-clear-btn" onclick="clearTimetableRange()">비우기</button>
           </div>
 
-<div class="tt-palette-row">
+          <div class="tt-palette-row">
             <span>칸 색상:</span>
             <button type="button" class="tt-color-dot active" data-color="" style="background:#ffffff;" title="없음" onclick="pickTimetableColor('')"></button>
             <button type="button" class="tt-color-dot" data-color="#f4a3a8" style="background:#f4a3a8;" title="빨강(진)" onclick="pickTimetableColor('#f4a3a8')"></button>
@@ -166,7 +172,6 @@
           </div>
 
           <div class="tt-sheet">
-            <div class="tt-sheet-head">Date : <span id="ttSheetDateText"></span></div>
             <h3 id="ttSheetTitleText" class="tt-sheet-title">시간표</h3>
             <table class="tt-table">
               <thead>
