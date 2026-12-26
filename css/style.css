@@ -557,6 +557,198 @@ input[type="date"] {
   flex-wrap: wrap;
 }
 
+/* 주간 시간표 편집기 */
+.tt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.tt-kid-btn {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 900;
+  font-size: 12px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.tt-kid-btn.active {
+  background: #fbbf24;
+  border-color: #d97706;
+  color: #451a03;
+}
+.tt-print-btn {
+  border: none;
+  background: #1e293b;
+  color: #fff;
+  font-weight: 900;
+  font-size: 12px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  margin-left: auto;
+}
+.tt-save-btn {
+  border: none;
+  background: #10b981;
+  color: #fff;
+  font-weight: 900;
+  font-size: 12px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.tt-meta-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tt-range-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 8px;
+  margin-bottom: 10px;
+}
+.tt-range-select {
+  width: auto !important;
+  min-width: 68px !important;
+  height: 36px !important;
+  font-size: 12px !important;
+  padding: 0 6px !important;
+}
+.tt-range-bar input[type="text"] {
+  flex: 1 1 140px;
+  height: 36px !important;
+  font-size: 12px !important;
+}
+.tt-apply-btn {
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  font-weight: 900;
+  font-size: 12px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tt-clear-btn {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #475569;
+  font-weight: 800;
+  font-size: 12px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tt-palette-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748b;
+}
+.tt-color-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2px solid #cbd5e1;
+  cursor: pointer;
+  padding: 0;
+}
+.tt-color-dot.active {
+  border-color: #0f172a;
+  transform: scale(1.12);
+}
+.tt-sheet {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 12px;
+  overflow-x: auto;
+}
+.tt-sheet-head {
+  display: flex;
+  justify-content: flex-end;
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.tt-sheet-title {
+  text-align: center;
+  font-size: 18px;
+  font-weight: 900;
+  margin: 0 0 10px 0;
+  color: #0f172a;
+}
+.tt-table {
+  width: 100%;
+  min-width: 460px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.tt-table th, .tt-table td {
+  border: 1px solid #94a3b8;
+  font-size: 11px;
+  text-align: center;
+  vertical-align: middle;
+  padding: 0;
+  height: 24px;
+}
+.tt-table thead th {
+  background: #64748b;
+  color: #ffffff;
+  font-weight: 900;
+  height: 28px;
+}
+.tt-table tbody th {
+  background: #e2e8f0;
+  color: #334155;
+  font-weight: 800;
+  width: 64px;
+}
+.tt-cell {
+  cursor: pointer;
+  font-weight: 800;
+  color: #1e293b;
+  padding: 2px 4px !important;
+  line-height: 1.2;
+  word-break: keep-all;
+}
+.tt-cell:hover {
+  outline: 2px solid #f59e0b;
+  outline-offset: -2px;
+}
+.tt-cell-input {
+  width: 100%;
+  height: 100%;
+  border: 2px solid #2563eb;
+  outline: none;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  background: #ffffff;
+  color: #0f172a;
+  padding: 0 2px;
+}
+
 .modal {
   display: none;
   position: fixed;
@@ -715,162 +907,64 @@ input[type="date"] {
   font-weight: 700;
   color: #94a3b8;
 }
-/* 주간 시간표 편집기 */
-.tt-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 10px;
-}
-.tt-kid-btn {
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: #334155;
-  font-weight: 900;
-  font-size: 12px;
-  padding: 7px 12px;
-  border-radius: 10px;
-  cursor: pointer;
-}
-.tt-kid-btn.active {
-  background: #fbbf24;
-  border-color: #d97706;
-  color: #451a03;
-}
-.tt-print-btn {
-  border: none;
-  background: #1e293b;
-  color: #fff;
-  font-weight: 900;
-  font-size: 12px;
-  padding: 7px 12px;
-  border-radius: 10px;
-  cursor: pointer;
-  margin-left: auto;
-}
-.tt-save-btn {
-  border: none;
-  background: #10b981;
-  color: #fff;
-  font-weight: 900;
-  font-size: 12px;
-  padding: 7px 12px;
-  border-radius: 10px;
-  cursor: pointer;
-}
-.tt-meta-row {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.tt-palette-row {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #64748b;
-}
-.tt-color-dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  border: 2px solid #cbd5e1;
-  cursor: pointer;
-  padding: 0;
-}
-.tt-color-dot.active {
-  border-color: #0f172a;
-  transform: scale(1.12);
-}
-.tt-sheet {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 12px;
-  padding: 12px;
-  overflow-x: auto;
-}
-.tt-sheet-head {
-  display: flex;
-  justify-content: flex-end;
-  font-size: 11px;
-  color: #64748b;
-  font-weight: 700;
-  margin-bottom: 4px;
-}
-.tt-sheet-title {
-  text-align: center;
-  font-size: 18px;
-  font-weight: 900;
-  margin: 0 0 10px 0;
-  color: #0f172a;
-}
-.tt-table {
-  width: 100%;
-  min-width: 460px;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-.tt-table th, .tt-table td {
-  border: 1px solid #94a3b8;
-  font-size: 11px;
-  text-align: center;
-  vertical-align: middle;
-  padding: 0;
-  height: 24px;
-}
-.tt-table thead th {
-  background: #64748b;
-  color: #ffffff;
-  font-weight: 900;
-  height: 28px;
-}
-.tt-table tbody th {
-  background: #e2e8f0;
-  color: #334155;
-  font-weight: 800;
-  width: 64px;
-}
-.tt-cell {
-  cursor: pointer;
-  font-weight: 800;
-  color: #1e293b;
-  padding: 2px 4px !important;
-  line-height: 1.2;
-  word-break: keep-all;
-}
-.tt-cell:hover {
-  outline: 2px solid #f59e0b;
-  outline-offset: -2px;
-}
-.tt-cell-input {
-  width: 100%;
-  height: 100%;
-  border: 2px solid #2563eb;
-  outline: none;
-  font-size: 11px;
-  font-weight: 800;
-  text-align: center;
-  background: #ffffff;
-  color: #0f172a;
-  padding: 0 2px;
+
+@page {
+  size: A4 portrait;
+  margin: 8mm;
 }
 
 @media print {
-  body { background: #ffffff !important; padding: 0 !important; overflow: visible !important; }
-  header, #kidSection, #lockCard, .tt-toolbar, .tt-meta-row, .tt-palette-row,
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+  header, #kidSection, #lockCard, .tt-toolbar, .tt-meta-row, .tt-range-bar, .tt-palette-row,
   #dashCard > .box:not(.tt-print-box), #adminList, .modal, .reward-modal-backdrop, .cute-loading-backdrop {
     display: none !important;
   }
-  main { max-width: 100% !important; margin: 0 !important; padding: 0 !important; }
-  .tt-print-box { border: none !important; padding: 0 !important; margin: 0 !important; }
-  .tt-sheet { border: none !important; padding: 0 !important; overflow: visible !important; }
-  .tt-table { min-width: 0 !important; width: 100% !important; }
+  main, #adminSection, #dashCard {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .tt-print-box {
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    height: 100% !important;
+    box-sizing: border-box;
+  }
+  .tt-sheet {
+    border: none !important;
+    padding: 0 !important;
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: visible !important;
+  }
+  .tt-sheet-title {
+    margin-bottom: 6px !important;
+    font-size: 20px !important;
+  }
+  .tt-table {
+    min-width: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    flex: 1 1 auto !important;
+  }
+  .tt-table thead th {
+    height: 30px !important;
+  }
   .tt-table th, .tt-table td {
+    height: auto !important;
+    font-size: 11px !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
