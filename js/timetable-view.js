@@ -12,6 +12,7 @@ let ttActiveColor = "";
 let ttColorModeActive = false;
 let ttEditingCell = null;
 let ttSelectedBlock = null; // { dayIdx, startIdx, endIdx }
+let ttColorTargetBlock = null; // 색상을 적용할 최근 선택/편집 블록
 let ttStore = {
   홍리안: createEmptyTimetable("리안이 시간표"),
   홍지운: createEmptyTimetable("지운이 시간표")
@@ -60,6 +61,7 @@ function switchTimetableKid(kidName) {
   ttCurrentKid = kidName;
   ttEditingCell = null;
   ttSelectedBlock = null;
+  ttColorTargetBlock = null;
   KIDS.forEach(k => {
     const btn = document.getElementById("ttBtn_" + k);
     if (btn) btn.classList.toggle("active", k === kidName);
@@ -88,12 +90,62 @@ function onTimetableMetaChange() {
   syncTimetableMetaUI();
 }
 
+function syncColorPaletteUI(color) {
+  document.querySelectorAll(".tt-color-dot").forEach(dot => {
+    dot.classList.toggle("active", dot.getAttribute("data-color") === (color || ""));
+  });
+}
+
+function applyColorToTargetBlock(color) {
+  const target = ttColorTargetBlock || ttSelectedBlock;
+  if (!target) return;
+
+  const data = ttStore[ttCurrentKid];
+  const sample = data.cells[`${target.dayIdx}_${target.startIdx}`] || { text: "", color: "" };
+  const nextColor = (sample.color || "") === color ? "" : color;
+
+  for (let s = target.startIdx; s <= target.endIdx; s++) {
+    const key = `${target.dayIdx}_${s}`;
+    const cur = data.cells[key] || { text: "", color: "" };
+    data.cells[key] = {
+      text: cur.text,
+      color: nextColor
+    };
+  }
+
+  ttActiveColor = nextColor;
+  ttColorModeActive = nextColor !== "";
+  ttSelectedBlock = { dayIdx: target.dayIdx, startIdx: target.startIdx, endIdx: target.endIdx };
+  ttColorTargetBlock = { dayIdx: target.dayIdx, startIdx: target.startIdx, endIdx: target.endIdx };
+  syncColorPaletteUI(nextColor);
+
+  const activeInput = document.getElementById("ttActiveInput");
+  const draftText = activeInput ? activeInput.value : null;
+
+  renderTimetableTable();
+
+  if (ttEditingCell && draftText !== null) {
+    const nextInput = document.getElementById("ttActiveInput");
+    if (nextInput) {
+      nextInput.value = draftText;
+      nextInput.focus();
+    }
+  }
+
+  const st = document.getElementById("ttSaveStatus");
+  if (st) {
+    st.textContent = `${TT_DAYS[target.dayIdx]} ${TT_SLOTS[target.startIdx]} 색상 반영됨 (저장 필요)`;
+  }
+}
+
 function pickTimetableColor(color) {
   ttActiveColor = color;
   ttColorModeActive = color !== "";
-  document.querySelectorAll(".tt-color-dot").forEach(dot => {
-    dot.classList.toggle("active", dot.getAttribute("data-color") === color);
-  });
+  syncColorPaletteUI(color);
+
+  if (ttColorTargetBlock || ttSelectedBlock) {
+    applyColorToTargetBlock(color);
+  }
 }
 
 function getSelectedRangeBounds() {
@@ -163,6 +215,7 @@ function applyTimetableRange() {
   }
 
   ttSelectedBlock = { dayIdx: dIdx, startIdx, endIdx };
+  ttColorTargetBlock = { dayIdx: dIdx, startIdx, endIdx };
   renderTimetableTable();
   const st = document.getElementById("ttSaveStatus");
   if (st) {
@@ -194,6 +247,7 @@ function clearTimetableRange() {
 
   ttEditingCell = null;
   ttSelectedBlock = null;
+  ttColorTargetBlock = null;
   renderTimetableTable();
   const st = document.getElementById("ttSaveStatus");
   if (st) {
@@ -288,6 +342,7 @@ function selectTimetableBlockToRange(dIdx, sIdx) {
     : { dayIdx: dIdx, startIdx: sIdx, endIdx: sIdx, text: "", color: "" };
 
   ttSelectedBlock = { dayIdx: block.dayIdx, startIdx: block.startIdx, endIdx: block.endIdx };
+  ttColorTargetBlock = { dayIdx: block.dayIdx, startIdx: block.startIdx, endIdx: block.endIdx };
 
   const endSelectIdx = Math.min(block.endIdx + 1, TT_SLOTS.length - 1);
 
@@ -301,7 +356,9 @@ function selectTimetableBlockToRange(dIdx, sIdx) {
   if (endSel) endSel.value = String(endSelectIdx);
   if (textInp) textInp.value = block.text || "";
 
-  pickTimetableColor(block.color || "");
+  ttActiveColor = block.color || "";
+  ttColorModeActive = false;
+  syncColorPaletteUI(block.color || "");
   renderTimetableTable();
 
   const st = document.getElementById("ttSaveStatus");
@@ -319,7 +376,11 @@ function selectTimetableBlockToRange(dIdx, sIdx) {
 function startEditTimetableCell(dIdx, sIdx) {
   const block = findMergedBlockRange(dIdx, sIdx);
   ttSelectedBlock = { dayIdx: block.dayIdx, startIdx: block.startIdx, endIdx: block.endIdx };
+  ttColorTargetBlock = { dayIdx: block.dayIdx, startIdx: block.startIdx, endIdx: block.endIdx };
   ttEditingCell = { dayIdx: block.dayIdx, slotIdx: block.startIdx };
+
+  ttActiveColor = block.color || "";
+  syncColorPaletteUI(block.color || "");
   renderTimetableTable();
 }
 
@@ -338,6 +399,7 @@ function commitTimetableCell(dIdx, sIdx, value) {
   }
 
   ttEditingCell = null;
+  ttColorTargetBlock = null;
   renderTimetableTable();
 }
 
