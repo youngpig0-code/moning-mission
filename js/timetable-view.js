@@ -103,11 +103,13 @@ function getSelectedRangeBounds() {
   const dIdx = daySel ? parseInt(daySel.value, 10) : 0;
   const s1 = startSel ? parseInt(startSel.value, 10) : 0;
   const s2 = endSel ? parseInt(endSel.value, 10) : 0;
-  return {
-    dIdx: Number.isNaN(dIdx) ? 0 : dIdx,
-    startIdx: Math.min(s1, s2),
-    endIdx: Math.max(s1, s2)
-  };
+
+  const safeD = Number.isNaN(dIdx) ? 0 : dIdx;
+  const startIdx = Number.isNaN(s1) ? 0 : s1;
+  const rawEnd = Number.isNaN(s2) ? startIdx : s2;
+  const endIdx = rawEnd > startIdx ? rawEnd - 1 : startIdx;
+
+  return { dIdx: safeD, startIdx, endIdx };
 }
 
 // 특정 (dIdx, sIdx)가 속한 연속 병합 블록의 범위를 계산
@@ -163,7 +165,12 @@ function applyTimetableRange() {
   ttSelectedBlock = { dayIdx: dIdx, startIdx, endIdx };
   renderTimetableTable();
   const st = document.getElementById("ttSaveStatus");
-  if (st) st.textContent = `${TT_DAYS[dIdx]} ${TT_SLOTS[startIdx]}~${TT_SLOTS[endIdx]} 적용됨 (저장 필요)`;
+  if (st) {
+    const rangeLabel = startIdx === endIdx
+      ? TT_SLOTS[startIdx]
+      : `${TT_SLOTS[startIdx]}~${TT_SLOTS[endIdx]}`;
+    st.textContent = `${TT_DAYS[dIdx]} ${rangeLabel} 적용됨 (저장 필요)`;
+  }
 }
 
 function clearTimetableRange() {
@@ -173,8 +180,6 @@ function clearTimetableRange() {
   let clearStart = startIdx;
   let clearEnd = endIdx;
 
-  // 선택된 블록의 시작/끝과 정확히 일치하거나 그 안쪽을 지울 때,
-  // 블록 전체가 선택된 상태면 블록 전체를 확실히 비움
   if (ttSelectedBlock && ttSelectedBlock.dayIdx === dIdx) {
     const block = findMergedBlockRange(dIdx, ttSelectedBlock.startIdx);
     if (block.startIdx === startIdx && block.endIdx === endIdx) {
@@ -191,7 +196,12 @@ function clearTimetableRange() {
   ttSelectedBlock = null;
   renderTimetableTable();
   const st = document.getElementById("ttSaveStatus");
-  if (st) st.textContent = `${TT_DAYS[dIdx]} ${TT_SLOTS[clearStart]}~${TT_SLOTS[clearEnd]} 삭제됨 (저장 필요)`;
+  if (st) {
+    const rangeLabel = clearStart === clearEnd
+      ? TT_SLOTS[clearStart]
+      : `${TT_SLOTS[clearStart]}~${TT_SLOTS[clearEnd]}`;
+    st.textContent = `${TT_DAYS[dIdx]} ${rangeLabel} 삭제됨 (저장 필요)`;
+  }
 }
 
 function renderTimetableTable() {
