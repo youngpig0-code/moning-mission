@@ -11,12 +11,104 @@ let ttCurrentKid = "홍리안";
 let ttActiveColor = "";
 let ttColorModeActive = false;
 let ttEditingCell = null;
-let ttSelectedBlock = null; // { dayIdx, startIdx, endIdx }
-let ttColorTargetBlock = null; // 색상을 적용할 최근 선택/편집 블록
+let ttSelectedBlock = null;
+let ttColorTargetBlock = null;
+
+// 아이별 여러 시간표 보관: { activeSlotId, slots: { [slotId]: { id, name, cells } } }
 let ttStore = {
-  홍리안: createEmptyTimetable("리안이 시간표"),
-  홍지운: createEmptyTimetable("지운이 시간표")
+  홍리안: createEmptyKidSchedules("홍리안"),
+  홍지운: createEmptyKidSchedules("홍지운")
 };
+
+function makeSlotId(name) {
+  const base = String(name || "기본시간표")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9가-힣_-]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return base || ("slot_" + Date.now());
+}
+
+function createEmptyCells() {
+  const cells = {};
+  TT_DAYS.forEach((_, dIdx) => {
+    TT_SLOTS.forEach((_, sIdx) => {
+      cells[`${dIdx}_${sIdx}`] = { text: "", color: "" };
+    });
+  });
+  return cells;
+}
+
+function createEmptyKidSchedules(kidName) {
+  const defaultName = kidName === "홍리안" ? "리안이 시간표" : "지운이 시간표";
+  const defaultId = "default";
+  return {
+    activeSlotId: defaultId,
+    slots: {
+      [defaultId]: { id: defaultId, name: defaultName, cells: createEmptyCells() }
+    }
+  };
+}
+
+function normalizeKidSchedules(kidName, raw) {
+  const fallback = createEmptyKidSchedules(kidName);
+  if (!raw) return fallback;
+
+  // 구버전 단일 시간표 문서(title, cells) 호환
+  if (raw.cells && !raw.slots) {
+    const legacyName = raw.title || (kidName === "홍리안" ? "리안이 시간표" : "지운이 시간표");
+    const cells = createEmptyCells();
+    Object.keys(cells).forEach(k => {
+      if (raw.cells[k]) {
+        cells[k] = {
+          text: String(raw.cells[k].text || ""),
+          color: String(raw.cells[k].color || "")
+        };
+      }
+    });
+    return {
+      activeSlotId: "default",
+      slots: { default: { id: "default", name: legacyName, cells } }
+    };
+  }
+
+  const rawSlots = raw.slots && typeof raw.slots === "object" ? raw.slots : {};
+  const slots = {};
+  Object.keys(rawSlots).forEach(slotId => {
+    const s = rawSlots[slotId] || {};
+    const cells = createEmptyCells();
+    const src = s.cells || {};
+    Object.keys(cells).forEach(k => {
+      if (src[k]) {
+        cells[k] = {
+          text: String(src[k].text || ""),
+          color: String(src[k].color || "")
+        };
+      }
+    });
+    slots[slotId] = {
+      id: slotId,
+      name: String(s.name || s.title || slotId),
+      cells
+    };
+  });
+
+  if (!Object.keys(slots).length) {
+    return fallback;
+  }
+
+  const activeSlotId = slots[raw.activeSlotId] ? raw.activeSlotId : Object.keys(slots)[0];
+  return { activeSlotId, slots };
+}
+
+function getActiveSlot(kidName = ttCurrentKid) {
+  const kidData = ttStore[kidName];
+  if (!kidData.slots[kidData.activeSlotId]) {
+    const firstKey = Object.keys(kidData.slots)[0];
+    kidData.activeSlotId = firstKey;
+  }
+  return kidData.slots[kidData.activeSlotId];
+}
 
 function initTimetableRangeSelects() {
   const startSel = document.getElementById("ttRangeStart");
@@ -26,35 +118,66 @@ function initTimetableRangeSelects() {
   const opts = TT_SLOTS.map((t, idx) => `<option value="${idx}">${t}</option>`).join("");
   startSel.innerHTML = opts;
   endSel.innerHTML = opts;
-  startSel.value = "4";  // 10:00
-  endSel.value = "12"; // 14:00
+  startSel.value = "4";
+  endSel.value = "12";
 }
 
-function createEmptyTimetable(defaultTitle) {
-  const cells = {};
-  TT_DAYS.forEach((_, dIdx) => {
-    TT_SLOTS.forEach((_, sIdx) => {
-      cells[`${dIdx}_${sIdx}`] = { text: "", color: "" };
-    });
-  });
-  return { title: defaultTitle, date: TODAY, cells };
+function renderTimetableSlotSelect() {
+  const sel = document.getElementById("ttSlotSelect");
+  if (!sel) return;
+  const kidData = ttStore[ttCurrentKid];
+  const entries = Object.values(kidData.slots);
+  sel.innerHTML = entries
+    .map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`)
+    .join("");
+  sel.value = kidData.activeSlotId;
 }
 
-function normalizeTimetableData(kidName, raw) {
-  const base = createEmptyTimetable(kidName === "홍리안" ? "리안이 시간표" : "지운이 시간표");
-  if (!raw) return base;
-  base.title = raw.title || base.title;
-  base.date = raw.date || TODAY;
-  const srcCells = raw.cells || {};
-  Object.keys(base.cells).forEach(key => {
-    if (srcCells[key]) {
-      base.cells[key] = {
-        text: String(srcCells[key].text || ""),
-        color: String(srcCells[key].color || "")
-      };
-    }
-  });
-  return base;
+function onTimetableSlotSelectChange() {
+  // 드롭다운 선택만 바꾼 상태; [불러오기]를 누르면 해당 시간표로 전환
+}
+
+function loadSelectedTimetableSlot() {
+  const sel = document.getElementById("ttSlotSelect");
+  if (!sel || !sel.value) return;
+  const kidData = ttStore[ttCurrentKid];
+  if (!kidData.slots[sel.value]) return;
+
+  kidData.activeSlotId = sel.value;
+  ttEditingCell = null;
+  ttSelectedBlock = null;
+  ttColorTargetBlock = null;
+  syncTimetableMetaUI();
+  renderTimetableTable();
+  const st = document.getElementById("ttSaveStatus");
+  if (st) st.textContent = `📂 "${kidData.slots[sel.value].name}" 불러옴`;
+}
+
+async function deleteSelectedTimetableSlot() {
+  const sel = document.getElementById("ttSlotSelect");
+  if (!sel || !sel.value) return;
+  const kidData = ttStore[ttCurrentKid];
+  const slotId = sel.value;
+  const slotName = kidData.slots[slotId]?.name || slotId;
+
+  if (Object.keys(kidData.slots).length <= 1) {
+    alert("최소 1개의 시간표는 남겨두어야 합니다.");
+    return;
+  }
+  if (!confirm(`"${slotName}" 시간표를 삭제할까요?`)) return;
+
+  delete kidData.slots[slotId];
+  kidData.activeSlotId = Object.keys(kidData.slots)[0];
+  ttEditingCell = null;
+  ttSelectedBlock = null;
+  ttColorTargetBlock = null;
+  renderTimetableSlotSelect();
+  syncTimetableMetaUI();
+  renderTimetableTable();
+
+  if (window.fbSaveTimetable) {
+    await window.fbSaveTimetable(ttCurrentKid, kidData);
+  }
 }
 
 function switchTimetableKid(kidName) {
@@ -66,27 +189,24 @@ function switchTimetableKid(kidName) {
     const btn = document.getElementById("ttBtn_" + k);
     if (btn) btn.classList.toggle("active", k === kidName);
   });
+  renderTimetableSlotSelect();
   syncTimetableMetaUI();
   renderTimetableTable();
   if (window.fbLoadTimetable) window.fbLoadTimetable(kidName);
 }
 
 function syncTimetableMetaUI() {
-  const data = ttStore[ttCurrentKid];
+  const slot = getActiveSlot();
   const titleEl = document.getElementById("ttTitleInput");
-  const dateEl = document.getElementById("ttDateInput");
   const titleText = document.getElementById("ttSheetTitleText");
-  const dateText = document.getElementById("ttSheetDateText");
-  if (titleEl) titleEl.value = data.title || "";
-  if (dateEl) dateEl.value = data.date || TODAY;
-  if (titleText) titleText.textContent = data.title || (ttCurrentKid + " 시간표");
-  if (dateText) dateText.textContent = (data.date || TODAY).replace(/-/g, ". ") + ".";
+  if (titleEl) titleEl.value = slot.name || "";
+  if (titleText) titleText.textContent = slot.name || (ttCurrentKid + " 시간표");
 }
 
 function onTimetableMetaChange() {
-  const data = ttStore[ttCurrentKid];
-  data.title = document.getElementById("ttTitleInput").value;
-  data.date = document.getElementById("ttDateInput").value || TODAY;
+  const slot = getActiveSlot();
+  const titleEl = document.getElementById("ttTitleInput");
+  slot.name = titleEl ? titleEl.value : "";
   syncTimetableMetaUI();
 }
 
@@ -100,17 +220,14 @@ function applyColorToTargetBlock(color) {
   const target = ttColorTargetBlock || ttSelectedBlock;
   if (!target) return;
 
-  const data = ttStore[ttCurrentKid];
-  const sample = data.cells[`${target.dayIdx}_${target.startIdx}`] || { text: "", color: "" };
+  const slot = getActiveSlot();
+  const sample = slot.cells[`${target.dayIdx}_${target.startIdx}`] || { text: "", color: "" };
   const nextColor = (sample.color || "") === color ? "" : color;
 
   for (let s = target.startIdx; s <= target.endIdx; s++) {
     const key = `${target.dayIdx}_${s}`;
-    const cur = data.cells[key] || { text: "", color: "" };
-    data.cells[key] = {
-      text: cur.text,
-      color: nextColor
-    };
+    const cur = slot.cells[key] || { text: "", color: "" };
+    slot.cells[key] = { text: cur.text, color: nextColor };
   }
 
   ttActiveColor = nextColor;
@@ -133,9 +250,7 @@ function applyColorToTargetBlock(color) {
   }
 
   const st = document.getElementById("ttSaveStatus");
-  if (st) {
-    st.textContent = `${TT_DAYS[target.dayIdx]} ${TT_SLOTS[target.startIdx]} 색상 반영됨 (저장 필요)`;
-  }
+  if (st) st.textContent = `${TT_DAYS[target.dayIdx]} ${TT_SLOTS[target.startIdx]} 색상 반영됨 (저장 필요)`;
 }
 
 function pickTimetableColor(color) {
@@ -164,21 +279,19 @@ function getSelectedRangeBounds() {
   return { dIdx: safeD, startIdx, endIdx };
 }
 
-// 특정 (dIdx, sIdx)가 속한 연속 병합 블록의 범위를 계산
 function findMergedBlockRange(dIdx, sIdx) {
-  const data = ttStore[ttCurrentKid];
-  const base = data.cells[`${dIdx}_${sIdx}`] || { text: "", color: "" };
+  const slot = getActiveSlot();
+  const base = slot.cells[`${dIdx}_${sIdx}`] || { text: "", color: "" };
   const baseText = base.text.trim();
   const baseColor = base.color || "";
 
-  // 빈 칸이면서 색도 없으면 해당 칸 하나만 선택
   if (!baseText && !baseColor) {
     return { dayIdx: dIdx, startIdx: sIdx, endIdx: sIdx, text: "", color: "" };
   }
 
   let startIdx = sIdx;
   while (startIdx > 0) {
-    const prev = data.cells[`${dIdx}_${startIdx - 1}`] || { text: "", color: "" };
+    const prev = slot.cells[`${dIdx}_${startIdx - 1}`] || { text: "", color: "" };
     if (prev.text.trim() === baseText && (prev.color || "") === baseColor) {
       startIdx -= 1;
     } else {
@@ -188,7 +301,7 @@ function findMergedBlockRange(dIdx, sIdx) {
 
   let endIdx = sIdx;
   while (endIdx + 1 < TT_SLOTS.length) {
-    const next = data.cells[`${dIdx}_${endIdx + 1}`] || { text: "", color: "" };
+    const next = slot.cells[`${dIdx}_${endIdx + 1}`] || { text: "", color: "" };
     if (next.text.trim() === baseText && (next.color || "") === baseColor) {
       endIdx += 1;
     } else {
@@ -203,12 +316,12 @@ function applyTimetableRange() {
   const { dIdx, startIdx, endIdx } = getSelectedRangeBounds();
   const textInput = document.getElementById("ttRangeText");
   const text = (textInput ? textInput.value : "").trim();
-  const data = ttStore[ttCurrentKid];
+  const slot = getActiveSlot();
 
   for (let s = startIdx; s <= endIdx; s++) {
     const key = `${dIdx}_${s}`;
-    const prev = data.cells[key] || { text: "", color: "" };
-    data.cells[key] = {
+    const prev = slot.cells[key] || { text: "", color: "" };
+    slot.cells[key] = {
       text: text !== "" ? text : prev.text,
       color: ttColorModeActive ? ttActiveColor : prev.color
     };
@@ -219,16 +332,14 @@ function applyTimetableRange() {
   renderTimetableTable();
   const st = document.getElementById("ttSaveStatus");
   if (st) {
-    const rangeLabel = startIdx === endIdx
-      ? TT_SLOTS[startIdx]
-      : `${TT_SLOTS[startIdx]}~${TT_SLOTS[endIdx]}`;
+    const rangeLabel = startIdx === endIdx ? TT_SLOTS[startIdx] : `${TT_SLOTS[startIdx]}~${TT_SLOTS[endIdx]}`;
     st.textContent = `${TT_DAYS[dIdx]} ${rangeLabel} 적용됨 (저장 필요)`;
   }
 }
 
 function clearTimetableRange() {
   const { dIdx, startIdx, endIdx } = getSelectedRangeBounds();
-  const data = ttStore[ttCurrentKid];
+  const slot = getActiveSlot();
 
   let clearStart = startIdx;
   let clearEnd = endIdx;
@@ -242,7 +353,7 @@ function clearTimetableRange() {
   }
 
   for (let s = clearStart; s <= clearEnd; s++) {
-    data.cells[`${dIdx}_${s}`] = { text: "", color: "" };
+    slot.cells[`${dIdx}_${s}`] = { text: "", color: "" };
   }
 
   ttEditingCell = null;
@@ -251,9 +362,7 @@ function clearTimetableRange() {
   renderTimetableTable();
   const st = document.getElementById("ttSaveStatus");
   if (st) {
-    const rangeLabel = clearStart === clearEnd
-      ? TT_SLOTS[clearStart]
-      : `${TT_SLOTS[clearStart]}~${TT_SLOTS[clearEnd]}`;
+    const rangeLabel = clearStart === clearEnd ? TT_SLOTS[clearStart] : `${TT_SLOTS[clearStart]}~${TT_SLOTS[clearEnd]}`;
     st.textContent = `${TT_DAYS[dIdx]} ${rangeLabel} 삭제됨 (저장 필요)`;
   }
 }
@@ -261,7 +370,7 @@ function clearTimetableRange() {
 function renderTimetableTable() {
   const tbody = document.getElementById("ttTableBody");
   if (!tbody) return;
-  const data = ttStore[ttCurrentKid];
+  const slot = getActiveSlot();
 
   const skipMap = {};
   const spans = {};
@@ -269,7 +378,7 @@ function renderTimetableTable() {
   for (let d = 0; d < TT_DAYS.length; d++) {
     let s = 0;
     while (s < TT_SLOTS.length) {
-      const cur = data.cells[`${d}_${s}`] || { text: "", color: "" };
+      const cur = slot.cells[`${d}_${s}`] || { text: "", color: "" };
       const label = cur.text.trim();
       if (!label) {
         spans[`${d}_${s}`] = 1;
@@ -278,7 +387,7 @@ function renderTimetableTable() {
       }
       let end = s + 1;
       while (end < TT_SLOTS.length) {
-        const nxt = data.cells[`${d}_${end}`] || { text: "", color: "" };
+        const nxt = slot.cells[`${d}_${end}`] || { text: "", color: "" };
         if (nxt.text.trim() === label && (nxt.color || "") === (cur.color || "")) {
           skipMap[`${d}_${end}`] = true;
           end += 1;
@@ -298,7 +407,7 @@ function renderTimetableTable() {
       const key = `${d}_${s}`;
       if (skipMap[key]) continue;
 
-      const cell = data.cells[key] || { text: "", color: "" };
+      const cell = slot.cells[key] || { text: "", color: "" };
       const rowSpan = spans[key] || 1;
       const isEditing = ttEditingCell && ttEditingCell.dayIdx === d && ttEditingCell.slotIdx === s;
       const isSelected = ttSelectedBlock &&
@@ -331,10 +440,9 @@ function renderTimetableTable() {
   }
 }
 
-// 클릭 시 병합 블록 정보를 상단 구간 설정 바에 세팅
 function selectTimetableBlockToRange(dIdx, sIdx) {
-  const data = ttStore[ttCurrentKid];
-  const cell = data.cells[`${dIdx}_${sIdx}`] || { text: "", color: "" };
+  const slot = getActiveSlot();
+  const cell = slot.cells[`${dIdx}_${sIdx}`] || { text: "", color: "" };
   const hasContent = !!(cell.text.trim() || cell.color);
 
   const block = hasContent
@@ -363,16 +471,11 @@ function selectTimetableBlockToRange(dIdx, sIdx) {
 
   const st = document.getElementById("ttSaveStatus");
   if (st) {
-    const label = block.startIdx === block.endIdx
-      ? TT_SLOTS[block.startIdx]
-      : `${TT_SLOTS[block.startIdx]}~${TT_SLOTS[endSelectIdx]}`;
-    st.textContent = hasContent
-      ? `${TT_DAYS[block.dayIdx]} ${label} 블록 불러옴`
-      : `${TT_DAYS[block.dayIdx]} ${TT_SLOTS[block.startIdx]} 단일 칸 선택됨`;
+    const label = block.startIdx === block.endIdx ? TT_SLOTS[block.startIdx] : `${TT_SLOTS[block.startIdx]}~${TT_SLOTS[endSelectIdx]}`;
+    st.textContent = hasContent ? `${TT_DAYS[block.dayIdx]} ${label} 블록 불러옴` : `${TT_DAYS[block.dayIdx]} ${TT_SLOTS[block.startIdx]} 단일 칸 선택됨`;
   }
 }
 
-// 더블클릭 시 해당 블록 전체를 같은 텍스트로 직접 수정
 function startEditTimetableCell(dIdx, sIdx) {
   const block = findMergedBlockRange(dIdx, sIdx);
   ttSelectedBlock = { dayIdx: block.dayIdx, startIdx: block.startIdx, endIdx: block.endIdx };
@@ -386,16 +489,13 @@ function startEditTimetableCell(dIdx, sIdx) {
 
 function commitTimetableCell(dIdx, sIdx, value) {
   const block = findMergedBlockRange(dIdx, sIdx);
-  const data = ttStore[ttCurrentKid];
+  const slot = getActiveSlot();
   const nextText = String(value || "").trim();
 
   for (let s = block.startIdx; s <= block.endIdx; s++) {
     const key = `${block.dayIdx}_${s}`;
-    const cur = data.cells[key] || { text: "", color: "" };
-    data.cells[key] = {
-      text: nextText,
-      color: nextText ? cur.color : ""
-    };
+    const cur = slot.cells[key] || { text: "", color: "" };
+    slot.cells[key] = { text: nextText, color: nextText ? cur.color : "" };
   }
 
   ttEditingCell = null;
@@ -408,8 +508,34 @@ async function saveTimetable() {
     const inp = document.getElementById("ttActiveInput");
     if (inp) commitTimetableCell(ttEditingCell.dayIdx, ttEditingCell.slotIdx, inp.value);
   }
+
+  const kidData = ttStore[ttCurrentKid];
+  const currentSlot = getActiveSlot();
+  const inputName = (document.getElementById("ttTitleInput")?.value || "").trim() || currentSlot.name || (ttCurrentKid + " 시간표");
+
+  // 다른 이름이면 새 슬롯으로 저장(별도 보관), 같은 이름이면 덮어쓰기
+  let targetId = kidData.activeSlotId;
+  const matchedExisting = Object.values(kidData.slots).find(s => s.name === inputName);
+  if (matchedExisting) {
+    targetId = matchedExisting.id;
+  } else if (currentSlot.name && currentSlot.name !== inputName) {
+    const candidateId = makeSlotId(inputName);
+    targetId = kidData.slots[candidateId] ? `${candidateId}_${Date.now().toString().slice(-4)}` : candidateId;
+  }
+
+  const clonedCells = {};
+  Object.keys(currentSlot.cells).forEach(k => {
+    clonedCells[k] = { ...currentSlot.cells[k] };
+  });
+
+  kidData.slots[targetId] = { id: targetId, name: inputName, cells: clonedCells };
+  kidData.activeSlotId = targetId;
+
+  renderTimetableSlotSelect();
+  syncTimetableMetaUI();
+
   if (window.fbSaveTimetable) {
-    await window.fbSaveTimetable(ttCurrentKid, ttStore[ttCurrentKid]);
+    await window.fbSaveTimetable(ttCurrentKid, kidData);
   }
 }
 
@@ -422,11 +548,15 @@ function printTimetable() {
 }
 
 window.applyLoadedTimetable = function(kidName, rawData) {
-  ttStore[kidName] = normalizeTimetableData(kidName, rawData);
+  ttStore[kidName] = normalizeKidSchedules(kidName, rawData);
   if (kidName === ttCurrentKid) {
+    renderTimetableSlotSelect();
     syncTimetableMetaUI();
     renderTimetableTable();
   }
 };
 
 initTimetableRangeSelects();
+renderTimetableSlotSelect();
+syncTimetableMetaUI();
+renderTimetableTable();
