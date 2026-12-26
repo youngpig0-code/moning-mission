@@ -511,24 +511,22 @@ async function saveTimetable() {
 
   const kidData = ttStore[ttCurrentKid];
   const currentSlot = getActiveSlot();
-  const inputName = (document.getElementById("ttTitleInput")?.value || "").trim() || currentSlot.name || (ttCurrentKid + " 시간표");
-
-  // 다른 이름이면 새 슬롯으로 저장(별도 보관), 같은 이름이면 덮어쓰기
-  let targetId = kidData.activeSlotId;
-  const matchedExisting = Object.values(kidData.slots).find(s => s.name === inputName);
-  if (matchedExisting) {
-    targetId = matchedExisting.id;
-  } else if (currentSlot.name && currentSlot.name !== inputName) {
-    const candidateId = makeSlotId(inputName);
-    targetId = kidData.slots[candidateId] ? `${candidateId}_${Date.now().toString().slice(-4)}` : candidateId;
-  }
+  const targetId = kidData.activeSlotId || "default";
+  const inputName = (document.getElementById("ttTitleInput")?.value || "").trim()
+    || currentSlot?.name
+    || (ttCurrentKid + " 시간표");
 
   const clonedCells = {};
   Object.keys(currentSlot.cells).forEach(k => {
     clonedCells[k] = { ...currentSlot.cells[k] };
   });
 
-  kidData.slots[targetId] = { id: targetId, name: inputName, cells: clonedCells };
+  // 불러온 슬롯 ID를 유지한 채 이름과 셀 내용을 덮어쓰기
+  kidData.slots[targetId] = {
+    id: targetId,
+    name: inputName,
+    cells: clonedCells
+  };
   kidData.activeSlotId = targetId;
 
   renderTimetableSlotSelect();
