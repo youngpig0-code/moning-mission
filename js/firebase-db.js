@@ -102,14 +102,18 @@ window.fbLoadTimetable = async function(kidName) {
 window.fbSaveTimetable = async function(kidName, payload) {
   const statusEl = document.getElementById("ttSaveStatus");
   try {
+    const activeSlotId = payload.activeSlotId || "default";
+    const slots = payload.slots || {};
+    const activeName = slots[activeSlotId]?.name || (kidName + " 시간표");
+
     await setDoc(doc(db, "schedules", kidName), {
       kidName,
-      title: payload.title || (kidName + " 시간표"),
-      date: payload.date || TODAY,
-      cells: payload.cells || {},
+      activeSlotId,
+      slots,
+      title: activeName,
       updatedAt: new Date().toISOString()
-    }, { merge: true });
-    if (statusEl) statusEl.textContent = "✅ " + kidName + " 저장됨";
+    });
+    if (statusEl) statusEl.textContent = `✅ "${activeName}" 저장됨`;
   } catch (e) {
     alert("시간표 저장 오류: " + e.message);
   }
