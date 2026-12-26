@@ -289,6 +289,8 @@ function selectTimetableBlockToRange(dIdx, sIdx) {
 
   ttSelectedBlock = { dayIdx: block.dayIdx, startIdx: block.startIdx, endIdx: block.endIdx };
 
+  const endSelectIdx = Math.min(block.endIdx + 1, TT_SLOTS.length - 1);
+
   const daySel = document.getElementById("ttRangeDay");
   const startSel = document.getElementById("ttRangeStart");
   const endSel = document.getElementById("ttRangeEnd");
@@ -296,7 +298,7 @@ function selectTimetableBlockToRange(dIdx, sIdx) {
 
   if (daySel) daySel.value = String(block.dayIdx);
   if (startSel) startSel.value = String(block.startIdx);
-  if (endSel) endSel.value = String(block.endIdx);
+  if (endSel) endSel.value = String(endSelectIdx);
   if (textInp) textInp.value = block.text || "";
 
   pickTimetableColor(block.color || "");
@@ -304,8 +306,11 @@ function selectTimetableBlockToRange(dIdx, sIdx) {
 
   const st = document.getElementById("ttSaveStatus");
   if (st) {
+    const label = block.startIdx === block.endIdx
+      ? TT_SLOTS[block.startIdx]
+      : `${TT_SLOTS[block.startIdx]}~${TT_SLOTS[endSelectIdx]}`;
     st.textContent = hasContent
-      ? `${TT_DAYS[block.dayIdx]} ${TT_SLOTS[block.startIdx]}~${TT_SLOTS[block.endIdx]} 블록 불러옴`
+      ? `${TT_DAYS[block.dayIdx]} ${label} 블록 불러옴`
       : `${TT_DAYS[block.dayIdx]} ${TT_SLOTS[block.startIdx]} 단일 칸 선택됨`;
   }
 }
