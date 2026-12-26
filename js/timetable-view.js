@@ -117,6 +117,11 @@ function findMergedBlockRange(dIdx, sIdx) {
   const baseText = base.text.trim();
   const baseColor = base.color || "";
 
+  // 빈 칸이면서 색도 없으면 해당 칸 하나만 선택
+  if (!baseText && !baseColor) {
+    return { dayIdx: dIdx, startIdx: sIdx, endIdx: sIdx, text: "", color: "" };
+  }
+
   let startIdx = sIdx;
   while (startIdx > 0) {
     const prev = data.cells[`${dIdx}_${startIdx - 1}`] || { text: "", color: "" };
@@ -264,7 +269,14 @@ function renderTimetableTable() {
 
 // 클릭 시 병합 블록 정보를 상단 구간 설정 바에 세팅
 function selectTimetableBlockToRange(dIdx, sIdx) {
-  const block = findMergedBlockRange(dIdx, sIdx);
+  const data = ttStore[ttCurrentKid];
+  const cell = data.cells[`${dIdx}_${sIdx}`] || { text: "", color: "" };
+  const hasContent = !!(cell.text.trim() || cell.color);
+
+  const block = hasContent
+    ? findMergedBlockRange(dIdx, sIdx)
+    : { dayIdx: dIdx, startIdx: sIdx, endIdx: sIdx, text: "", color: "" };
+
   ttSelectedBlock = { dayIdx: block.dayIdx, startIdx: block.startIdx, endIdx: block.endIdx };
 
   const daySel = document.getElementById("ttRangeDay");
@@ -282,7 +294,9 @@ function selectTimetableBlockToRange(dIdx, sIdx) {
 
   const st = document.getElementById("ttSaveStatus");
   if (st) {
-    st.textContent = `${TT_DAYS[block.dayIdx]} ${TT_SLOTS[block.startIdx]}~${TT_SLOTS[block.endIdx]} 불러옴 (수정 후 구간 적용)`;
+    st.textContent = hasContent
+      ? `${TT_DAYS[block.dayIdx]} ${TT_SLOTS[block.startIdx]}~${TT_SLOTS[block.endIdx]} 블록 불러옴`
+      : `${TT_DAYS[block.dayIdx]} ${TT_SLOTS[block.startIdx]} 단일 칸 선택됨`;
   }
 }
 
