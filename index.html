@@ -114,6 +114,50 @@
           </div>
         </div>
 
+        <!-- 아이별 주간 시간표 편집 & 인쇄 -->
+        <div class="box tt-print-box">
+          <div class="tt-toolbar">
+            <button type="button" id="ttBtn_홍리안" class="tt-kid-btn active" onclick="switchTimetableKid('홍리안')">👧 리안 시간표</button>
+            <button type="button" id="ttBtn_홍지운" class="tt-kid-btn" onclick="switchTimetableKid('홍지운')">👦 지운 시간표</button>
+            <button type="button" class="tt-save-btn" onclick="saveTimetable()">💾 시간표 저장</button>
+            <button type="button" class="tt-print-btn" onclick="printTimetable()">🖨️ 출력하기</button>
+          </div>
+
+          <div class="tt-meta-row">
+            <input id="ttTitleInput" type="text" placeholder="제목 (예: 지운이 초3 겨울)" oninput="onTimetableMetaChange()" />
+            <input id="ttDateInput" type="date" onchange="onTimetableMetaChange()" />
+          </div>
+
+          <div class="tt-palette-row">
+            <span>칸 색상(클릭 시 적용):</span>
+            <button type="button" class="tt-color-dot active" data-color="" style="background:#ffffff;" title="없음" onclick="pickTimetableColor('')"></button>
+            <button type="button" class="tt-color-dot" data-color="#d8b4fe" style="background:#d8b4fe;" onclick="pickTimetableColor('#d8b4fe')"></button>
+            <button type="button" class="tt-color-dot" data-color="#e2c799" style="background:#e2c799;" onclick="pickTimetableColor('#e2c799')"></button>
+            <button type="button" class="tt-color-dot" data-color="#99d5c9" style="background:#99d5c9;" onclick="pickTimetableColor('#99d5c9')"></button>
+            <button type="button" class="tt-color-dot" data-color="#93b4d8" style="background:#93b4d8;" onclick="pickTimetableColor('#93b4d8')"></button>
+            <button type="button" class="tt-color-dot" data-color="#eab308" style="background:#eab308;" onclick="pickTimetableColor('#eab308')"></button>
+            <span id="ttSaveStatus" style="margin-left:auto; color:#15803d;"></span>
+          </div>
+
+          <div class="tt-sheet">
+            <div class="tt-sheet-head">Date : <span id="ttSheetDateText"></span></div>
+            <h3 id="ttSheetTitleText" class="tt-sheet-title">시간표</h3>
+            <table class="tt-table">
+              <thead>
+                <tr>
+                  <th>시간</th>
+                  <th>월</th>
+                  <th>화</th>
+                  <th>수</th>
+                  <th>목</th>
+                  <th>금</th>
+                </tr>
+              </thead>
+              <tbody id="ttTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="box">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
             <label class="lbl" style="margin:0;">📅 날짜 선택</label>
