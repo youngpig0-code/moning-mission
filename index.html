@@ -124,12 +124,29 @@
           </div>
 
           <div class="tt-meta-row">
-            <input id="ttTitleInput" type="text" placeholder="제목 (예: 지운이 초3 겨울)" oninput="onTimetableMetaChange()" />
+            <input id="ttTitleInput" type="text" placeholder="제목 (예: 지운이 초3 여름)" oninput="onTimetableMetaChange()" />
             <input id="ttDateInput" type="date" onchange="onTimetableMetaChange()" />
           </div>
 
+          <!-- 시간 구간 일괄 입력 -->
+          <div class="tt-range-bar">
+            <select id="ttRangeDay" class="tt-range-select">
+              <option value="0">월</option>
+              <option value="1">화</option>
+              <option value="2">수</option>
+              <option value="3">목</option>
+              <option value="4">금</option>
+            </select>
+            <select id="ttRangeStart" class="tt-range-select"></select>
+            <span style="font-size:12px; font-weight:800; color:#64748b;">~</span>
+            <select id="ttRangeEnd" class="tt-range-select"></select>
+            <input id="ttRangeText" type="text" placeholder="항목명 (예: 캔비 특강)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); applyTimetableRange(); }" />
+            <button type="button" class="tt-apply-btn" onclick="applyTimetableRange()">구간 적용</button>
+            <button type="button" class="tt-clear-btn" onclick="clearTimetableRange()">비우기</button>
+          </div>
+
           <div class="tt-palette-row">
-            <span>칸 색상(클릭 시 적용):</span>
+            <span>칸 색상:</span>
             <button type="button" class="tt-color-dot active" data-color="" style="background:#ffffff;" title="없음" onclick="pickTimetableColor('')"></button>
             <button type="button" class="tt-color-dot" data-color="#d8b4fe" style="background:#d8b4fe;" onclick="pickTimetableColor('#d8b4fe')"></button>
             <button type="button" class="tt-color-dot" data-color="#e2c799" style="background:#e2c799;" onclick="pickTimetableColor('#e2c799')"></button>
