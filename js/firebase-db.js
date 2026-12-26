@@ -88,6 +88,33 @@ window.fbRefreshPasskeyUI = async function() {
   renderPasskeyStatusBadges(map);
 };
 
+window.fbLoadTimetable = async function(kidName) {
+  try {
+    const snap = await getDoc(doc(db, "schedules", kidName));
+    if (window.applyLoadedTimetable) {
+      window.applyLoadedTimetable(kidName, snap.exists() ? snap.data() : null);
+    }
+  } catch (e) {
+    console.error("시간표 불러오기 오류:", e);
+  }
+};
+
+window.fbSaveTimetable = async function(kidName, payload) {
+  const statusEl = document.getElementById("ttSaveStatus");
+  try {
+    await setDoc(doc(db, "schedules", kidName), {
+      kidName,
+      title: payload.title || (kidName + " 시간표"),
+      date: payload.date || TODAY,
+      cells: payload.cells || {},
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
+    if (statusEl) statusEl.textContent = "✅ " + kidName + " 저장됨";
+  } catch (e) {
+    alert("시간표 저장 오류: " + e.message);
+  }
+};
+
 async function fetchFixedRoutinesDoc() {
   const snap = await getDoc(doc(db, "daily_todos", "fixed_routines"));
   if (!snap.exists()) return { routines: [], mealReward: 0 };
@@ -388,6 +415,7 @@ async function refreshCalendarMaps(fixedDoc) {
 window.fbLoadAdmin = async function() {
   if (!auth.currentUser) return;
   await window.fbRefreshPasskeyUI();
+  await window.fbLoadTimetable(ttCurrentKid || "홍리안");
 
   const fixedDoc = await fetchFixedRoutinesDoc();
   fixedRoutineList = fixedDoc.routines;
